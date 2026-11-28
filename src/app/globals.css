@@ -18,29 +18,29 @@ body {
 
 .soft-card {
   background-color: var(--surface-raised);
-  box-shadow: 8px 8px 18px #0d0e11, -6px -6px 14px #21252d;
+  /* box-shadow: 8px 8px 18px #0d0e11, -6px -6px 14px #21252d; */
 }
 
 .soft-inset {
   background-color: var(--surface-recessed);
-  box-shadow: inset 4px 4px 9px #0b0c0e, inset -3px -3px 7px #1d2026;
+  /* box-shadow: inset 4px 4px 9px #0b0c0e, inset -3px -3px 7px #1d2026; */
 }
 
 .soft-btn {
   background-color: var(--surface-raised);
-  box-shadow: 5px 5px 12px #0d0e11, -4px -4px 10px #21252d;
-  transition: transform 0.12s ease, background-color 0.15s ease;
+  /* box-shadow: 5px 5px 12px #0d0e11, -4px -4px 10px #21252d;
+  transition: transform 0.12s ease, background-color 0.15s ease; */
 }
 
 .soft-btn:active {
   transform: scale(0.98);
   background-color: var(--surface-recessed);
-  box-shadow: inset 3px 3px 7px #0b0c0e, inset -2px -2px 5px #1d2026;
+  /* box-shadow: inset 3px 3px 7px #0b0c0e, inset -2px -2px 5px #1d2026; */
 }
 
 .soft-btn-active {
   background-color: var(--surface-recessed);
-  box-shadow: inset 3px 3px 7px #0b0c0e, inset -2px -2px 5px #1d2026;
+  /* box-shadow: inset 3px 3px 7px #0b0c0e, inset -2px -2px 5px #1d2026; */
 }
 
 /* Range Input Fosco */

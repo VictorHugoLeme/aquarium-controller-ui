@@ -4,6 +4,8 @@ export interface SolarPointState {
   brightness: number;
   hexColor: string;
   phaseLabel: string;
+  sunriseStartMin: number;
+  sunsetEndMin: number;
   co2Active: boolean;
   co2StartMin: number;
   co2EndMin: number;
@@ -40,10 +42,11 @@ export function evaluateSolarState(
   minuteOfDay: number,
   cfg: PhotoperiodConfig
 ): SolarPointState {
-  const fimManha = cfg.minInicioManha + cfg.duracaoManha;
-  const fimTarde = cfg.minInicioTarde + cfg.duracaoTarde;
-  const co2StartMin = Math.max(0, fimManha - cfg.co2AntecipacaoMin);
-  const co2EndMin = Math.max(co2StartMin, cfg.minInicioTarde - cfg.co2DesligarAntesMin);
+  const sunriseStartMin = Math.max(0, cfg.minInicioPlato - cfg.duracaoFadeIn);
+  const sunsetEndMin = Math.min(1440, cfg.minFimPlato + cfg.duracaoFadeOut);
+
+  const co2StartMin = Math.max(0, cfg.minInicioPlato - cfg.co2AntecipacaoMin);
+  const co2EndMin = Math.max(co2StartMin, cfg.minFimPlato - cfg.co2DesligarAntesMin);
   const co2Active = minuteOfDay >= co2StartMin && minuteOfDay < co2EndMin;
 
   const cOff = "#232730";
@@ -52,36 +55,51 @@ export function evaluateSolarState(
   const cSunset = "#d96b43";
   const cMoon = "#5b7cfa";
 
-  if (minuteOfDay < cfg.minInicioManha) {
-    return { brightness: 0, hexColor: cOff, phaseLabel: "Repouso Noturno", co2Active, co2StartMin, co2EndMin };
+  if (minuteOfDay < sunriseStartMin) {
+    return {
+      brightness: 0,
+      hexColor: cOff,
+      phaseLabel: "Repouso Noturno",
+      sunriseStartMin,
+      sunsetEndMin,
+      co2Active,
+      co2StartMin,
+      co2EndMin,
+    };
   }
-  if (minuteOfDay < fimManha) {
-    const p = (minuteOfDay - cfg.minInicioManha) / Math.max(1, cfg.duracaoManha);
+  if (minuteOfDay < cfg.minInicioPlato) {
+    const p = (minuteOfDay - sunriseStartMin) / Math.max(1, cfg.duracaoFadeIn);
     return {
       brightness: p * cfg.maxBrilho,
       hexColor: lerpHex(cSunrise, cDay, p),
-      phaseLabel: "Rampa Matutina",
+      phaseLabel: "Fade In • Nascer do Sol",
+      sunriseStartMin,
+      sunsetEndMin,
       co2Active,
       co2StartMin,
       co2EndMin,
     };
   }
-  if (minuteOfDay < cfg.minInicioTarde) {
+  if (minuteOfDay < cfg.minFimPlato) {
     return {
       brightness: cfg.maxBrilho,
       hexColor: cDay,
-      phaseLabel: "Pleno Sol",
+      phaseLabel: "Platô • Pleno Sol",
+      sunriseStartMin,
+      sunsetEndMin,
       co2Active,
       co2StartMin,
       co2EndMin,
     };
   }
-  if (minuteOfDay < fimTarde) {
-    const p = (minuteOfDay - cfg.minInicioTarde) / Math.max(1, cfg.duracaoTarde);
+  if (minuteOfDay < sunsetEndMin) {
+    const p = (minuteOfDay - cfg.minFimPlato) / Math.max(1, cfg.duracaoFadeOut);
     return {
       brightness: cfg.maxBrilho - p * (cfg.maxBrilho - cfg.brilhoNoturno),
       hexColor: lerpHex(cDay, cSunset, p),
-      phaseLabel: "Rampa Vespertina",
+      phaseLabel: "Fade Out • Pôr do Sol",
+      sunriseStartMin,
+      sunsetEndMin,
       co2Active,
       co2StartMin,
       co2EndMin,
@@ -92,10 +110,21 @@ export function evaluateSolarState(
       brightness: cfg.brilhoNoturno,
       hexColor: cMoon,
       phaseLabel: "Luz Lunar",
+      sunriseStartMin,
+      sunsetEndMin,
       co2Active,
       co2StartMin,
       co2EndMin,
     };
   }
-  return { brightness: 0, hexColor: cOff, phaseLabel: "Repouso Noturno", co2Active, co2StartMin, co2EndMin };
+  return {
+    brightness: 0,
+    hexColor: cOff,
+    phaseLabel: "Repouso Noturno",
+    sunriseStartMin,
+    sunsetEndMin,
+    co2Active,
+    co2StartMin,
+    co2EndMin,
+  };
 }
