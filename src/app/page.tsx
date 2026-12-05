@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useAquariumMqtt } from "@/hooks/useAquariumMqtt";
+import { useAquariumBlynk } from "@/hooks/useAquariumBlynk";
 import { HeaderStatus } from "@/components/HeaderStatus";
 import { CircadianChart } from "@/components/CircadianChart";
 import { LightScheduleCard } from "@/components/LightScheduleCard";
@@ -12,14 +12,27 @@ import { SaveConfirmModal } from "@/components/SaveConfirmModal";
 import { DashboardView } from "@/components/dashboard/DashboardView";
 
 export default function HomePage() {
-  const { status, telemetry, config, history, setConfig, sendCommand, saveConfigToEsp } = useAquariumMqtt();
+  const { status, telemetry, config, history, setConfig, sendCommand, saveConfigToEsp } =
+    useAquariumBlynk();
   const [activeTab, setActiveTab] = useState<"dashboard" | "circadian" | "outlets">("circadian");
   const [simMinute, setSimMinute] = useState<number>(12 * 60);
+  const [nowMinute, setNowMinute] = useState(12 * 60); // placeholder estável no prerender
   const [persistedConfig, setPersistedConfig] = useState(config);
   const [dirty, setDirty] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
-  // Sincroniza referência base quando o broker entrega o estado retido e não há edições locais
+  // Relógio local para o anel do dashboard (só no client — evita Date no prerender)
+  useEffect(() => {
+    const tick = () => {
+      const now = new Date();
+      setNowMinute(now.getHours() * 60 + now.getMinutes());
+    };
+    tick();
+    const id = setInterval(tick, 15_000);
+    return () => clearInterval(id);
+  }, []);
+
+  // Sincroniza referência base quando o Blynk entrega o estado salvo no V2 e não há edições locais
   useEffect(() => {
     if (!dirty) {
       setPersistedConfig(config);
@@ -53,7 +66,7 @@ export default function HomePage() {
           telemetry={telemetry}
           config={config}
           history={history}
-          currentMinute={simMinute}
+          currentMinute={nowMinute}
         />
       ) : activeTab === "circadian" ? (
         <div className="space-y-5">

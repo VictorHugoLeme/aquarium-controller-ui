@@ -51,7 +51,7 @@ export function evaluateSolarState(
 
   const cOff = "#232730";
   const cSunrise = "#e08e55";
-  const cDay = "#e2e8f0";
+  const cDay = cfg.corPlato?.startsWith("#") ? cfg.corPlato : "#e2e8f0";
   const cSunset = "#d96b43";
   const cMoon = "#5b7cfa";
 
@@ -94,10 +94,15 @@ export function evaluateSolarState(
   }
   if (minuteOfDay < sunsetEndMin) {
     const p = (minuteOfDay - cfg.minFimPlato) / Math.max(1, cfg.duracaoFadeOut);
+    // 0–60%: dia → pôr do sol | 60–100%: pôr do sol → luar (evita salto na entrada da luz lunar)
+    const hexColor =
+      p < 0.6
+        ? lerpHex(cDay, cSunset, p / 0.6)
+        : lerpHex(cSunset, cMoon, (p - 0.6) / 0.4);
     return {
       brightness: cfg.maxBrilho - p * (cfg.maxBrilho - cfg.brilhoNoturno),
-      hexColor: lerpHex(cDay, cSunset, p),
-      phaseLabel: "Fade Out • Pôr do Sol",
+      hexColor,
+      phaseLabel: p < 0.6 ? "Fade Out • Pôr do Sol" : "Fade Out • Crepúsculo",
       sunriseStartMin,
       sunsetEndMin,
       co2Active,

@@ -1,6 +1,7 @@
 export interface PhotoperiodConfig {
     autoLuz: boolean;
     maxBrilho: number;
+    corPlato: string; // hex #RRGGBB — cor do pleno sol
     minInicioPlato: number;
     minFimPlato: number;
     duracaoFadeIn: number;

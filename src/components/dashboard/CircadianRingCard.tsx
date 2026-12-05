@@ -1,9 +1,10 @@
-import { PhotoperiodConfig } from "@/types/aquarium";
+import { AquariumTelemetry, PhotoperiodConfig } from "@/types/aquarium";
 import { evaluateSolarState, minutesToHHMM } from "@/lib/solarMath";
 
 interface CircadianRingCardProps {
   config: PhotoperiodConfig;
   currentMinute: number;
+  telemetry?: AquariumTelemetry;
 }
 
 function polarToCartesian(cx: number, cy: number, r: number, minuteOfDay: number) {
@@ -23,8 +24,15 @@ function describeArc(cx: number, cy: number, r: number, startMin: number, endMin
   return `M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A ${r} ${r} 0 ${largeArc} 1 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`;
 }
 
-export function CircadianRingCard({ config, currentMinute }: CircadianRingCardProps) {
+export function CircadianRingCard({
+  config,
+  currentMinute,
+  telemetry,
+}: CircadianRingCardProps) {
   const state = evaluateSolarState(currentMinute, config);
+  // Prefere telemetria ao vivo quando disponível; senão o perfil solar teórico
+  const displayBrightness = telemetry ? Number(telemetry.brilho) : state.brightness;
+  const co2Active = telemetry ? Boolean(telemetry.co2) : state.co2Active;
   const cx = 100;
   const cy = 100;
   const outerR = 76;
@@ -54,11 +62,11 @@ export function CircadianRingCard({ config, currentMinute }: CircadianRingCardPr
         <span
           className="text-[11px] font-medium px-2.5 py-1 rounded-full"
           style={{
-            backgroundColor: state.co2Active ? "#192b24" : "#232730",
-            color: state.co2Active ? "#6ee7b7" : "#8b929e",
+            backgroundColor: co2Active ? "#192b24" : "#232730",
+            color: co2Active ? "#6ee7b7" : "#8b929e",
           }}
         >
-          CO₂ {state.co2Active ? "ON" : "OFF"}
+          CO₂ {co2Active ? "ON" : "OFF"}
         </span>
       </div>
 
@@ -103,7 +111,7 @@ export function CircadianRingCard({ config, currentMinute }: CircadianRingCardPr
             fontWeight="600"
             className="font-mono"
           >
-            {Math.round(state.brightness)}%
+            {Math.round(displayBrightness)}%
           </text>
           <text
             x={cx}

@@ -52,7 +52,11 @@ export function DashboardView({
       {/* Linha 1: Temperatura vs Setpoint + Gráfico Redondo Luz & CO2 */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         <ThermalTargetCard telemetry={telemetry} config={config} />
-        <CircadianRingCard config={config} currentMinute={currentMinute} />
+        <CircadianRingCard
+          config={config}
+          currentMinute={currentMinute}
+          telemetry={telemetry}
+        />
       </div>
 
       {/* Linha 2: Histórico temporal combinado */}

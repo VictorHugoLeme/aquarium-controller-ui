@@ -6,15 +6,26 @@ interface LightScheduleCardProps {
   onChange: (next: PhotoperiodConfig) => void;
 }
 
+const COR_PLATO_PRESETS = [
+  { label: "Neutro", hex: "#e2e8f0" },
+  { label: "Quente", hex: "#f0c890" },
+  { label: "Frio", hex: "#c8d8f0" },
+  { label: "Rosa", hex: "#f0c0d8" },
+] as const;
+
 export function LightScheduleCard({ config, onChange }: LightScheduleCardProps) {
     const minInicioPlato = Number.isFinite(config.minInicioPlato) ? config.minInicioPlato : 540;
     const minFimPlato = Number.isFinite(config.minFimPlato) ? config.minFimPlato : 1020;
     const duracaoFadeIn = Number.isFinite(config.duracaoFadeIn) ? config.duracaoFadeIn : 60;
     const duracaoFadeOut = Number.isFinite(config.duracaoFadeOut) ? config.duracaoFadeOut : 90;
     const maxBrilho = Number.isFinite(config.maxBrilho) ? config.maxBrilho : 70;
+    const corPlato =
+      typeof config.corPlato === "string" && /^#[0-9a-fA-F]{6}$/.test(config.corPlato)
+        ? config.corPlato
+        : "#e2e8f0";
     const brilhoNoturno = Number.isFinite(config.brilhoNoturno) ? config.brilhoNoturno : 5;
     const minFimNoturno = Number.isFinite(config.minFimNoturno) ? config.minFimNoturno : 1260;
-  
+
     const safeConfig: PhotoperiodConfig = {
       ...config,
       minInicioPlato,
@@ -22,6 +33,7 @@ export function LightScheduleCard({ config, onChange }: LightScheduleCardProps) 
       duracaoFadeIn,
       duracaoFadeOut,
       maxBrilho,
+      corPlato,
       brilhoNoturno,
       minFimNoturno,
     };
@@ -103,11 +115,50 @@ export function LightScheduleCard({ config, onChange }: LightScheduleCardProps) 
             <input
               type="range"
               min={15}
-              max={85}
+              max={100}
               value={maxBrilho}
               onChange={(e) => update("maxBrilho", Number(e.target.value))}
               className="soft-slider w-full"
             />
+          </div>
+
+          <div className="space-y-2 pt-1">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-[#8b929e]">Cor do Platô</span>
+              <span className="font-mono text-[#e6e8ec] uppercase">{corPlato}</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <label className="relative shrink-0 cursor-pointer">
+                <span
+                  className="block w-9 h-9 rounded-xl border border-[#2a2e36] shadow-inner"
+                  style={{ backgroundColor: corPlato }}
+                />
+                <input
+                  type="color"
+                  value={corPlato}
+                  onChange={(e) => update("corPlato", e.target.value)}
+                  className="absolute inset-0 opacity-0 cursor-pointer"
+                  aria-label="Escolher cor do platô"
+                />
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {COR_PLATO_PRESETS.map((preset) => (
+                  <button
+                    key={preset.hex}
+                    type="button"
+                    title={preset.label}
+                    onClick={() => update("corPlato", preset.hex)}
+                    className={`w-7 h-7 rounded-lg border transition-transform ${
+                      corPlato.toLowerCase() === preset.hex
+                        ? "border-[#e6e8ec] scale-110"
+                        : "border-[#2a2e36] hover:border-[#5a606b]"
+                    }`}
+                    style={{ backgroundColor: preset.hex }}
+                    aria-label={`Preset ${preset.label}`}
+                  />
+                ))}
+              </div>
+            </div>
           </div>
         </div>
   

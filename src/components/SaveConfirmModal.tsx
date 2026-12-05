@@ -36,6 +36,13 @@ function buildConfigDiff(prev: PhotoperiodConfig, next: PhotoperiodConfig): Conf
             to: `${next.maxBrilho}%`,
         });
     }
+    if ((prev.corPlato || "#e2e8f0").toLowerCase() !== (next.corPlato || "#e2e8f0").toLowerCase()) {
+        changes.push({
+            label: "Cor do Platô",
+            from: (prev.corPlato || "#e2e8f0").toUpperCase(),
+            to: (next.corPlato || "#e2e8f0").toUpperCase(),
+        });
+    }
     if (prev.minInicioPlato !== next.minInicioPlato) {
         changes.push({
             label: "Início do Platô",
