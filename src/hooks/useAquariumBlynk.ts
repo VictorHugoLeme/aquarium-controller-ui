@@ -10,6 +10,7 @@ import { evaluateSolarState } from "@/lib/solarMath";
 
 export const DEFAULT_CONFIG: PhotoperiodConfig = {
   autoLuz: true,
+  nuvensAuto: true,
   maxBrilho: 100,
   corPlato: "#e2e8f0",
   minInicioPlato: 9 * 60,        // 09:00
@@ -17,7 +18,7 @@ export const DEFAULT_CONFIG: PhotoperiodConfig = {
   duracaoFadeIn: 60,             // 60 min antes do platô
   duracaoFadeOut: 90,            // 90 min após o platô
   minFimNoturno: 21 * 60,        // 21:00
-  brilhoNoturno: 5,
+  brilhoNoturno: 10,
   co2Auto: true,
   co2AntecipacaoMin: 60,
   co2DesligarAntesMin: 45,
@@ -34,7 +35,16 @@ const DEFAULT_TELEMETRY: AquariumTelemetry = {
   co2: true,
   aquecedor: false,
   chiller: false,
+  cena: 0,
+  chaves: [1, 1, 1, 1],
 };
+
+function parseBlynkPinPayload<T>(rawText: string, pinKey: "V0" | "V2"): T | null {
+  if (!rawText || !rawText.startsWith("{")) return null;
+  const outer = JSON.parse(rawText);
+  const innerRaw = typeof outer[pinKey] === "string" ? outer[pinKey] : null;
+  return (innerRaw && innerRaw.startsWith("{") ? JSON.parse(innerRaw) : outer) as T;
+}
 
 function buildInitialHistory(cfg: PhotoperiodConfig): TelemetryHistoryPoint[] {
   const points: TelemetryHistoryPoint[] = [];
@@ -63,8 +73,10 @@ export function useAquariumBlynk() {
     buildInitialHistory(DEFAULT_CONFIG)
   );
 
-  // Evita sobrescrever edições locais com o V2 após o carregamento inicial
   const initialConfigLoaded = useRef(false);
+  // Protege a atualização otimista contra leituras antigas logo após um clique
+  const ignorePollingUntil = useRef<number>(0);
+  const pendingTimeouts = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   const server = process.env.NEXT_PUBLIC_BLYNK_SERVER || "blynk.cloud";
   const token = process.env.NEXT_PUBLIC_BLYNK_TOKEN;
@@ -73,88 +85,100 @@ export function useAquariumBlynk() {
   useEffect(() => {
     if (!token || initialConfigLoaded.current) return;
 
-    fetch(`https://${server}/external/api/get?token=${token}&V2`, {
+    fetch(`https://${server}/external/api/get?token=${token}&V2&_t=${Date.now()}`, {
       cache: "no-store",
     })
       .then((res) => (res.ok ? res.text() : null))
       .then((rawV2) => {
-        if (rawV2 && rawV2.startsWith("{") && !initialConfigLoaded.current) {
-          const cfgData = JSON.parse(rawV2);
-          setConfig((prev) => ({
-            ...DEFAULT_CONFIG,
-            ...prev,
-            ...cfgData,
-            minInicioPlato: Number(
-              cfgData.minInicioPlato ?? prev.minInicioPlato ?? DEFAULT_CONFIG.minInicioPlato
-            ),
-            minFimPlato: Number(
-              cfgData.minFimPlato ?? prev.minFimPlato ?? DEFAULT_CONFIG.minFimPlato
-            ),
-            duracaoFadeIn: Number(
-              cfgData.duracaoFadeIn ?? prev.duracaoFadeIn ?? DEFAULT_CONFIG.duracaoFadeIn
-            ),
-            duracaoFadeOut: Number(
-              cfgData.duracaoFadeOut ?? prev.duracaoFadeOut ?? DEFAULT_CONFIG.duracaoFadeOut
-            ),
-          }));
-          initialConfigLoaded.current = true;
-        }
+        if (!rawV2 || initialConfigLoaded.current) return;
+        const cfgData = parseBlynkPinPayload<Partial<PhotoperiodConfig>>(rawV2, "V2");
+        if (!cfgData) return;
+
+        setConfig((prev) => ({
+          ...DEFAULT_CONFIG,
+          ...prev,
+          ...cfgData,
+          autoLuz: Boolean(cfgData.autoLuz ?? prev.autoLuz ?? DEFAULT_CONFIG.autoLuz),
+          nuvensAuto: Boolean(
+            cfgData.nuvensAuto ?? prev.nuvensAuto ?? DEFAULT_CONFIG.nuvensAuto
+          ),
+          minInicioPlato: Number(
+            cfgData.minInicioPlato ?? prev.minInicioPlato ?? DEFAULT_CONFIG.minInicioPlato
+          ),
+          minFimPlato: Number(
+            cfgData.minFimPlato ?? prev.minFimPlato ?? DEFAULT_CONFIG.minFimPlato
+          ),
+          duracaoFadeIn: Number(
+            cfgData.duracaoFadeIn ?? prev.duracaoFadeIn ?? DEFAULT_CONFIG.duracaoFadeIn
+          ),
+          duracaoFadeOut: Number(
+            cfgData.duracaoFadeOut ?? prev.duracaoFadeOut ?? DEFAULT_CONFIG.duracaoFadeOut
+          ),
+        }));
+        initialConfigLoaded.current = true;
       })
       .catch(() => {
         // Mantém DEFAULT_CONFIG em caso de falha transitória
       });
   }, [server, token]);
 
-  // 2. Polling único do V0 (apenas quando a aba está visível)
-  const fetchBlynkState = useCallback(async () => {
-    if (!token) {
-      setStatus("local");
-      return;
-    }
+  // 2. Polling do V0 com proteção contra cache e contra race condition pós-comando
+  const fetchBlynkState = useCallback(
+    async (force = false) => {
+      if (!token) {
+        setStatus("local");
+        return;
+      }
 
-    // Não gasta cota do Blynk se a aba estiver em segundo plano ou tela bloqueada
-    if (typeof document !== "undefined" && document.visibilityState !== "visible") {
-      return;
-    }
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") {
+        return;
+      }
 
-    try {
-      const resTelemetry = await fetch(
-        `https://${server}/external/api/get?token=${token}&V0`,
-        { cache: "no-store" }
-      );
+      if (!force && Date.now() < ignorePollingUntil.current) {
+        return;
+      }
 
-      if (resTelemetry.ok) {
-        setStatus("online");
-        const rawV0 = await resTelemetry.text();
-        if (rawV0 && rawV0.startsWith("{")) {
-          const data = JSON.parse(rawV0);
-          setTelemetry((prev) => {
-            const next = { ...prev, ...data };
-            const now = new Date();
-            const minuteOfDay = now.getHours() * 60 + now.getMinutes();
+      try {
+        const resTelemetry = await fetch(
+          `https://${server}/external/api/get?token=${token}&V0&_t=${Date.now()}`,
+          { cache: "no-store" }
+        );
 
-            setHistory((prevHist) => [
-              ...prevHist.slice(-95),
-              {
-                minuteOfDay,
-                temp: Number(next.temp),
-                aquecedor: Boolean(next.aquecedor),
-                chiller: Boolean(next.chiller),
-                co2: Boolean(next.co2),
-                luzBrilho: Number(next.brilho ?? 0),
-              },
-            ]);
+        if (resTelemetry.ok) {
+          setStatus("online");
+          const rawV0 = await resTelemetry.text();
+          const data = parseBlynkPinPayload<Partial<AquariumTelemetry>>(rawV0, "V0");
 
-            return next;
-          });
+          if (data) {
+            setTelemetry((prev) => {
+              const next = { ...prev, ...data };
+              const now = new Date();
+              const minuteOfDay = now.getHours() * 60 + now.getMinutes();
+
+              setHistory((prevHist) => [
+                ...prevHist.slice(-95),
+                {
+                  minuteOfDay,
+                  temp: Number(next.temp),
+                  aquecedor: Boolean(next.aquecedor),
+                  chiller: Boolean(next.chiller),
+                  co2: Boolean(next.co2),
+                  luzBrilho: Number(next.brilho ?? 0),
+                },
+              ]);
+
+              return next;
+            });
+          }
+        } else {
+          setStatus("connecting");
         }
-      } else {
+      } catch {
         setStatus("connecting");
       }
-    } catch {
-      setStatus("connecting");
-    }
-  }, [server, token]);
+    },
+    [server, token]
+  );
 
   useEffect(() => {
     if (!token) {
@@ -163,16 +187,13 @@ export function useAquariumBlynk() {
     }
 
     setStatus("connecting");
-    fetchBlynkState();
+    fetchBlynkState(true);
 
-    // Polling lento: cada GET conta na cota do Blynk
-    const delay = 1000 * 60;
-    const interval = setInterval(fetchBlynkState, delay);
+    const interval = setInterval(() => fetchBlynkState(false), 12000);
 
-    // Atualiza imediatamente ao voltar para a aba
     const handleVisibilityChange = () => {
       if (document.visibilityState === "visible") {
-        fetchBlynkState();
+        fetchBlynkState(true);
       }
     };
     document.addEventListener("visibilitychange", handleVisibilityChange);
@@ -180,12 +201,18 @@ export function useAquariumBlynk() {
     return () => {
       clearInterval(interval);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
+      pendingTimeouts.current.forEach(clearTimeout);
     };
   }, [token, fetchBlynkState]);
 
   const sendCommand = useCallback(
     async (cmd: string, extraPayload: Record<string, unknown> = {}) => {
-      // Atualização otimista imediata na UI
+      ignorePollingUntil.current = Date.now() + 3500;
+
+      pendingTimeouts.current.forEach(clearTimeout);
+      pendingTimeouts.current = [];
+
+      // Atualização otimista imediata na UI (< 16ms)
       setTelemetry((prev) => {
         if (cmd === "toggle_filtro") return { ...prev, filtro: !prev.filtro };
         if (cmd === "toggle_co2") return { ...prev, co2: !prev.co2 };
@@ -193,7 +220,25 @@ export function useAquariumBlynk() {
         if (cmd === "toggle_chiller") return { ...prev, chiller: !prev.chiller };
         if (cmd === "toggle_luz")
           return { ...prev, autoLuz: false, luzLigada: !prev.luzLigada };
-        if (cmd === "auto_luz") return { ...prev, autoLuz: true };
+        if (cmd === "auto_luz") return { ...prev, autoLuz: true, cena: 0 };
+        if (cmd === "set_spot") return { ...prev, autoLuz: false, luzLigada: true, cena: 2 };
+        if (cmd === "set_cena") {
+          const nome = String(extraPayload.nome ?? "");
+          const mapaCenas: Record<string, number> = {
+            circadiano: 0,
+            spot: 2,
+            nuvens: 3,
+            manutencao: 4,
+            tempestade: 5,
+          };
+          const cena = mapaCenas[nome] ?? prev.cena;
+          return {
+            ...prev,
+            autoLuz: nome === "circadiano",
+            luzLigada: true,
+            cena,
+          };
+        }
         return prev;
       });
 
@@ -201,10 +246,16 @@ export function useAquariumBlynk() {
 
       const payload = encodeURIComponent(JSON.stringify({ cmd, ...extraPayload }));
       try {
-        await fetch(`https://${server}/external/api/update?token=${token}&V1=${payload}`);
-        setTimeout(fetchBlynkState, 800);
+        await fetch(
+          `https://${server}/external/api/update?token=${token}&V1=${payload}&_t=${Date.now()}`,
+          { cache: "no-store" }
+        );
+
+        const t1 = setTimeout(() => fetchBlynkState(true), 1200);
+        const t2 = setTimeout(() => fetchBlynkState(true), 2800);
+        pendingTimeouts.current.push(t1, t2);
       } catch {
-        // Ignora erro transitório de rede
+        fetchBlynkState(true);
       }
     },
     [server, token, fetchBlynkState]
@@ -212,26 +263,28 @@ export function useAquariumBlynk() {
 
   const saveConfigToEsp = useCallback(
     async (nextConfig: PhotoperiodConfig) => {
-      setConfig(nextConfig);
+      const { V2: _ignored, ...cleanConfig } = nextConfig as PhotoperiodConfig & { V2?: unknown };
+      setConfig(cleanConfig);
       initialConfigLoaded.current = true;
-
+      ignorePollingUntil.current = Date.now() + 3500;
+  
       if (!token) return;
-
+  
       const cmdPayload = encodeURIComponent(
-        JSON.stringify({ cmd: "set_fotoperiodo", ...nextConfig })
+        JSON.stringify({ cmd: "set_fotoperiodo", ...cleanConfig })
       );
-      const cfgPayload = encodeURIComponent(JSON.stringify(nextConfig));
-
+  
       try {
-        await Promise.all([
-          fetch(`https://${server}/external/api/update?token=${token}&V2=${cfgPayload}`),
-          fetch(`https://${server}/external/api/update?token=${token}&V1=${cmdPayload}`),
-        ]);
+        await fetch(
+          `https://${server}/external/api/update?token=${token}&V1=${cmdPayload}&_t=${Date.now()}`
+        );
+        const t1 = setTimeout(() => fetchBlynkState(true), 1400);
+        pendingTimeouts.current.push(t1);
       } catch {
         // Ignora erro transitório de rede
       }
     },
-    [server, token]
+    [server, token, fetchBlynkState]
   );
 
   return {

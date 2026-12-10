@@ -1,5 +1,6 @@
 export interface PhotoperiodConfig {
     autoLuz: boolean;
+    nuvensAuto: boolean;
     maxBrilho: number;
     corPlato: string; // hex #RRGGBB — cor do pleno sol
     minInicioPlato: number;
@@ -24,6 +25,8 @@ export interface PhotoperiodConfig {
     co2: boolean;
     aquecedor: boolean;
     chiller: boolean;
+    cena: number;
+    chaves: number[],
   }
   
   export interface TelemetryHistoryPoint {

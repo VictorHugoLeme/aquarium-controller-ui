@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useAquariumBlynk } from "@/hooks/useAquariumBlynk";
 import { HeaderStatus } from "@/components/HeaderStatus";
 import { CircadianChart } from "@/components/CircadianChart";
+import { LightScenesCard } from "@/components/LightScenesCard";
 import { LightScheduleCard } from "@/components/LightScheduleCard";
 import { Co2ScheduleCard } from "@/components/Co2ScheduleCard";
 import { RelaysControlView } from "@/components/RelaysControlView";
@@ -74,6 +75,18 @@ export default function HomePage() {
             config={config}
             simMinute={simMinute}
             onChangeSimMinute={setSimMinute}
+          />
+          <LightScenesCard
+            config={config}
+            activeCena={telemetry.cena}
+            onChangeConfig={handleConfigEdit}
+            onToggleNuvensAuto={(nextValue) => {
+              const updated = { ...config, nuvensAuto: nextValue };
+              saveConfigToEsp(updated);
+              setPersistedConfig(updated);
+              setDirty(false);
+            }}
+            onCommand={sendCommand}
           />
           <LightScheduleCard config={config} onChange={handleConfigEdit} />
           <Co2ScheduleCard config={config} onChange={handleConfigEdit} />
