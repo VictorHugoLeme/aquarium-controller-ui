@@ -11,9 +11,10 @@ import { RelaysControlView } from "@/components/RelaysControlView";
 import { BottomNav } from "@/components/BottomNav";
 import { SaveConfirmModal } from "@/components/SaveConfirmModal";
 import { DashboardView } from "@/components/dashboard/DashboardView";
+import { PasswordGate } from "@/components/PasswordGate";
 
 export default function HomePage() {
-  const { status, telemetry, config, history, setConfig, sendCommand, saveConfigToEsp } =
+  const { status, telemetry, config, history, setConfig, sendCommand, saveConfigToEsp, needsAuth, authError, loginWithPassword } =
     useAquariumBlynk();
   const [activeTab, setActiveTab] = useState<"dashboard" | "circadian" | "outlets">("circadian");
   const [simMinute, setSimMinute] = useState<number>(12 * 60);
@@ -39,6 +40,10 @@ export default function HomePage() {
       setPersistedConfig(config);
     }
   }, [config, dirty]);
+
+  if (needsAuth) {
+    return <PasswordGate error={authError} onSubmit={loginWithPassword} />;
+  }
 
   const handleConfigEdit = (next: typeof config) => {
     setConfig(next);
