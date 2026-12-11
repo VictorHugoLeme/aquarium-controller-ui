@@ -237,10 +237,49 @@ export function useAquariumBlynk() {
         if (cmd === "toggle_aquecedor") return { ...prev, aquecedor: !prev.aquecedor };
         if (cmd === "toggle_chiller") return { ...prev, chiller: !prev.chiller };
         if (cmd === "toggle_luz")
-          return { ...prev, autoLuz: false, luzLigada: !prev.luzLigada };
+          return {
+            ...prev,
+            autoLuz: false,
+            luzLigada: !prev.luzLigada,
+            cena: !prev.luzLigada ? 1 : prev.cena,
+          };
         if (cmd === "auto_luz") return { ...prev, autoLuz: true, cena: 0 };
-        if (cmd === "set_cena" && extraPayload.nome === "circadiano") {
-          return { ...prev, autoLuz: true, cena: 0 };
+        if (cmd === "set_manual") {
+          const br = Number(extraPayload.brilho ?? prev.brilho);
+          return {
+            ...prev,
+            autoLuz: false,
+            luzLigada: br > 0,
+            brilho: br,
+            cena: 1,
+          };
+        }
+        if (cmd === "set_spot") {
+          return {
+            ...prev,
+            autoLuz: false,
+            luzLigada: true,
+            brilho: Number(extraPayload.brilho ?? prev.brilho),
+            cena: 2,
+          };
+        }
+        if (cmd === "set_cena") {
+          const mapaCenas: Record<string, number> = {
+            circadiano: 0,
+            manual: 1,
+            spot: 2,
+            nuvens: 3,
+            manutencao: 4,
+            tempestade: 5,
+          };
+          const nome = String(extraPayload.nome ?? "circadiano");
+          const idx = mapaCenas[nome] ?? 0;
+          return {
+            ...prev,
+            autoLuz: idx === 0,
+            luzLigada: true,
+            cena: idx,
+          };
         }
         return prev;
       });

@@ -1,7 +1,16 @@
+"use client";
+
 import { useState } from "react";
 import { PhotoperiodConfig } from "@/types/aquarium";
+import { RgbwColorPicker, normalizarCorRGBW } from "@/components/RgbwColorPicker";
 
-type SceneName = "circadiano" | "nuvens" | "spot" | "manutencao" | "tempestade";
+type SceneName =
+  | "circadiano"
+  | "manual"
+  | "nuvens"
+  | "spot"
+  | "manutencao"
+  | "tempestade";
 
 interface LightScenesCardProps {
   config: PhotoperiodConfig;
@@ -13,6 +22,7 @@ interface LightScenesCardProps {
 
 const CENA_INDEX_TO_NAME: Record<number, SceneName> = {
   0: "circadiano",
+  1: "manual",
   2: "spot",
   3: "nuvens",
   4: "manutencao",
@@ -30,14 +40,19 @@ const CENAS_DISPONIVEIS: ReadonlyArray<{
     subtitulo: "Curva automática 24h",
   },
   {
-    id: "nuvens",
-    titulo: "Nuvens",
-    subtitulo: "Passagem contínua",
+    id: "manual",
+    titulo: "Manual",
+    subtitulo: "Brilho e cor fixos",
   },
   {
     id: "spot",
     titulo: "Foco (Spot)",
     subtitulo: "Destaque localizado",
+  },
+  {
+    id: "nuvens",
+    titulo: "Nuvens",
+    subtitulo: "Passagem contínua",
   },
   {
     id: "manutencao",
@@ -58,13 +73,19 @@ export function LightScenesCard({
   onToggleNuvensAuto,
   onCommand,
 }: LightScenesCardProps) {
+  const corInicial = normalizarCorRGBW(config.corPlato, "#e2e8f080");
   const [selectedScene, setSelectedScene] = useState<SceneName>("circadiano");
 
-  // Parâmetros configuráveis da cena Spot (espelham SpotSceneConfig do config.h)
-  const [spotX, setSpotX] = useState<number>(50);          // 0 a 100% -> 0.00 a 1.00
-  const [spotLargura, setSpotLargura] = useState<number>(22); // 5 a 50% -> 0.05 a 0.50
-  const [spotBrilho, setSpotBrilho] = useState<number>(85);   // 10 a 100%
-  const [spotFundo, setSpotFundo] = useState<number>(5);      // 0 a 40%
+  // Parâmetros da Iluminação Manual
+  const [manualBrilho, setManualBrilho] = useState<number>(config.maxBrilho ?? 70);
+  const [manualCor, setManualCor] = useState<string>(corInicial);
+
+  // Parâmetros configuráveis da cena Spot
+  const [spotX, setSpotX] = useState<number>(50);
+  const [spotLargura, setSpotLargura] = useState<number>(22);
+  const [spotBrilho, setSpotBrilho] = useState<number>(85);
+  const [spotFundo, setSpotFundo] = useState<number>(5);
+  const [spotCor, setSpotCor] = useState<string>(corInicial);
 
   const currentScene: SceneName =
     typeof activeCena === "number" && CENA_INDEX_TO_NAME[activeCena]
@@ -87,27 +108,23 @@ export function LightScenesCard({
     }
   };
 
-  const handleSelectScene = (scene: SceneName) => {
-    setSelectedScene(scene);
-
-    if (scene === "spot") {
-      onCommand("set_spot", {
-        x: Number((spotX / 100).toFixed(2)),
-        largura: Number((spotLargura / 100).toFixed(2)),
-        brilho: spotBrilho,
-        fundo: spotFundo,
-      });
-      return;
-    }
-
-    onCommand("set_cena", { nome: scene });
+  const applyManualParams = (
+    nextBrilho = manualBrilho,
+    nextCor = manualCor
+  ) => {
+    setSelectedScene("manual");
+    onCommand("set_manual", {
+      brilho: nextBrilho,
+      cor: normalizarCorRGBW(nextCor),
+    });
   };
 
   const applySpotParams = (
     nextX = spotX,
     nextLargura = spotLargura,
     nextBrilho = spotBrilho,
-    nextFundo = spotFundo
+    nextFundo = spotFundo,
+    nextCor = spotCor
   ) => {
     setSelectedScene("spot");
     onCommand("set_spot", {
@@ -115,7 +132,24 @@ export function LightScenesCard({
       largura: Number((nextLargura / 100).toFixed(2)),
       brilho: nextBrilho,
       fundo: nextFundo,
+      cor: normalizarCorRGBW(nextCor),
     });
+  };
+
+  const handleSelectScene = (scene: SceneName) => {
+    setSelectedScene(scene);
+
+    if (scene === "manual") {
+      applyManualParams(manualBrilho, manualCor);
+      return;
+    }
+
+    if (scene === "spot") {
+      applySpotParams(spotX, spotLargura, spotBrilho, spotFundo, spotCor);
+      return;
+    }
+
+    onCommand("set_cena", { nome: scene });
   };
 
   return (
@@ -185,9 +219,45 @@ export function LightScenesCard({
         })}
       </div>
 
+      {/* Painel de Configuração Contextual: Iluminação Manual */}
+      {currentScene === "manual" && (
+        <div className="soft-inset rounded-2xl p-4 space-y-4">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium text-[#e6e8ec]">Iluminação Manual</p>
+            <span className="font-mono text-[11px] text-[#8b929e]">
+              Intensidade {manualBrilho}%
+            </span>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex justify-between text-xs">
+              <span className="text-[#8b929e]">Brilho Geral</span>
+              <span className="font-mono font-semibold text-[#e6e8ec]">{manualBrilho}%</span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={manualBrilho}
+              onChange={(e) => setManualBrilho(Number(e.target.value))}
+              onMouseUp={() => applyManualParams()}
+              onTouchEnd={() => applyManualParams()}
+              className="soft-slider w-full"
+            />
+          </div>
+
+          <RgbwColorPicker
+            label="Cor da Luz (RGBW)"
+            value={manualCor}
+            onChange={setManualCor}
+            onCommit={(finalHex) => applyManualParams(manualBrilho, finalHex)}
+          />
+        </div>
+      )}
+
       {/* Painel de Configuração Contextual: Cena Spot */}
       {currentScene === "spot" && (
-        <div className="soft-inset rounded-2xl p-4 space-y-3.5">
+        <div className="soft-inset rounded-2xl p-4 space-y-4">
           <div className="flex items-center justify-between">
             <p className="text-xs font-medium text-[#e6e8ec]">Ajuste do Foco (Spot)</p>
             <span className="font-mono text-[11px] text-[#8b929e]">
@@ -204,7 +274,7 @@ export function LightScenesCard({
                   0,
                   Math.min(100 - Math.max(12, spotLargura * 2), spotX - spotLargura)
                 )}%`,
-                backgroundColor: "#e2e8f0",
+                backgroundColor: spotCor.slice(0, 7),
                 opacity: Math.max(0.25, spotBrilho / 100),
               }}
             />
@@ -279,6 +349,15 @@ export function LightScenesCard({
               />
             </div>
           </div>
+
+          <RgbwColorPicker
+            label="Cor do Foco (RGBW)"
+            value={spotCor}
+            onChange={setSpotCor}
+            onCommit={(finalHex) =>
+              applySpotParams(spotX, spotLargura, spotBrilho, spotFundo, finalHex)
+            }
+          />
         </div>
       )}
 

@@ -1,30 +1,10 @@
 import { PhotoperiodConfig } from "@/types/aquarium";
 import { evaluateSolarState, hhmmToMinutes, minutesToHHMM } from "@/lib/solarMath";
+import { RgbwColorPicker, normalizarCorRGBW } from "@/components/RgbwColorPicker";
 
 interface LightScheduleCardProps {
   config: PhotoperiodConfig;
   onChange: (next: PhotoperiodConfig) => void;
-}
-
-// Formato: #RRGGBBAA. O byte AA representa o canal W do SK6812.
-const COR_PLATO_PRESETS = [
-  { label: "Neutro", hex: "#e2e8f080" },
-  { label: "Quente", hex: "#f0c89040" },
-  { label: "Frio", hex: "#c8d8f060" },
-  { label: "Rosa", hex: "#f0c0d840" },
-] as const;
-
-function normalizarCorRGBW(cor: unknown): string {
-  if (typeof cor !== "string") return "#e2e8f000";
-  if (/^#[0-9a-fA-F]{8}$/.test(cor)) return cor;
-  if (/^#[0-9a-fA-F]{6}$/.test(cor)) return `${cor}00`;
-  return "#e2e8f000";
-}
-
-function byteHex(valor: number): string {
-  return Math.max(0, Math.min(255, Math.round(valor)))
-    .toString(16)
-    .padStart(2, "0");
 }
 
 export function LightScheduleCard({ config, onChange }: LightScheduleCardProps) {
@@ -34,9 +14,7 @@ export function LightScheduleCard({ config, onChange }: LightScheduleCardProps) 
   const duracaoFadeOut = Number.isFinite(config.duracaoFadeOut) ? config.duracaoFadeOut : 90;
   const maxBrilho = Number.isFinite(config.maxBrilho) ? config.maxBrilho : 70;
 
-  const corPlato = normalizarCorRGBW(config.corPlato);
-  const corRGB = corPlato.slice(0, 7);
-  const brilhoBranco = Number.parseInt(corPlato.slice(7, 9), 16);
+  const corPlato = normalizarCorRGBW(config.corPlato, "#e2e8f000");
 
   const brilhoNoturno = Number.isFinite(config.brilhoNoturno) ? config.brilhoNoturno : 5;
   const minFimNoturno = Number.isFinite(config.minFimNoturno) ? config.minFimNoturno : 1260;
@@ -55,14 +33,6 @@ export function LightScheduleCard({ config, onChange }: LightScheduleCardProps) 
 
   const update = <K extends keyof PhotoperiodConfig>(key: K, val: PhotoperiodConfig[K]) => {
     onChange({ ...safeConfig, [key]: val });
-  };
-
-  const atualizarRGB = (novoRGB: string) => {
-    update("corPlato", `${novoRGB}${byteHex(brilhoBranco)}` as PhotoperiodConfig["corPlato"]);
-  };
-
-  const atualizarW = (novoW: number) => {
-    update("corPlato", `${corRGB}${byteHex(novoW)}` as PhotoperiodConfig["corPlato"]);
   };
 
   const solar = evaluateSolarState(720, safeConfig);
@@ -145,68 +115,17 @@ export function LightScheduleCard({ config, onChange }: LightScheduleCardProps) 
           />
         </div>
 
-        {/* RGB + canal W independente */}
-        <div className="space-y-3 pt-1">
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-[#8b929e]">Cor do Platô (RGBW)</span>
-            <span className="font-mono text-[#e6e8ec] uppercase">{corPlato}</span>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <label className="relative shrink-0 cursor-pointer">
-              <span
-                className="block w-9 h-9 rounded-xl border border-[#2a2e36] shadow-inner"
-                style={{ backgroundColor: corRGB }}
-              />
-              <input
-                type="color"
-                value={corRGB}
-                onChange={(e) => atualizarRGB(e.target.value)}
-                className="absolute inset-0 opacity-0 cursor-pointer"
-                aria-label="Escolher canais RGB da cor do platô"
-              />
-            </label>
-
-            <div className="flex flex-wrap gap-1.5">
-              {COR_PLATO_PRESETS.map((preset) => (
-                <button
-                  key={preset.hex}
-                  type="button"
-                  title={`${preset.label} — ${preset.hex}`}
-                  onClick={() => update("corPlato", preset.hex as PhotoperiodConfig["corPlato"])}
-                  className={`w-7 h-7 rounded-lg border transition-transform ${
-                    corPlato.toLowerCase() === preset.hex
-                      ? "border-[#e6e8ec] scale-110"
-                      : "border-[#2a2e36] hover:border-[#5a606b]"
-                  }`}
-                  style={{ backgroundColor: preset.hex.slice(0, 7) }}
-                  aria-label={`Preset ${preset.label}`}
-                />
-              ))}
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <div className="flex justify-between text-xs">
-              <span className="text-[#8b929e]">Canal branco dedicado (W)</span>
-              <span className="font-mono font-semibold text-[#e6e8ec]">
-                {brilhoBranco}/255 · {Math.round((brilhoBranco / 255) * 100)}%
-              </span>
-            </div>
-            <input
-              type="range"
-              min={0}
-              max={255}
-              step={1}
-              value={brilhoBranco}
-              onChange={(e) => atualizarW(Number(e.target.value))}
-              className="soft-slider w-full"
-              aria-label="Intensidade do canal branco W"
-            />
-            <p className="text-[10px] text-[#737b88]">
-              W controla o LED branco do SK6812; não é transparência.
-            </p>
-          </div>
+        <div className="space-y-1">
+          <RgbwColorPicker
+            label="Cor do Platô (RGBW)"
+            value={corPlato}
+            onChange={(nextHex8) =>
+              update("corPlato", nextHex8 as PhotoperiodConfig["corPlato"])
+            }
+          />
+          <p className="text-[10px] text-[#737b88]">
+            W controla o LED branco do SK6812; não é transparência.
+          </p>
         </div>
       </div>
 
