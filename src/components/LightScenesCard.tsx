@@ -361,21 +361,6 @@ export function LightScenesCard({
         </div>
       )}
 
-      {/* Linha de status com clique direto */}
-      {currentScene === "circadiano" && (
-        <div className="soft-inset rounded-2xl px-4 py-3 flex items-center justify-between text-xs">
-          <span className="text-[#8b929e]">Modulador atmosférico no ciclo solar</span>
-          <button
-            type="button"
-            onClick={handleToggleNuvensAuto}
-            className={`font-mono font-medium transition ${
-              nuvensAuto ? "text-[#6ee7b7]" : "text-[#8b929e] hover:text-[#e6e8ec]"
-            }`}
-          >
-            {nuvensAuto ? "Nuvens ativadas" : "Céu limpo"}
-          </button>
-        </div>
-      )}
     </section>
   );
 }
