@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useAquariumBlynk } from "@/hooks/useAquariumBlynk";
+import { useAquariumControl } from "@/hooks/useAquariumControl";
 import { HeaderStatus } from "@/components/HeaderStatus";
 import { CircadianChart } from "@/components/CircadianChart";
 import { LightScenesCard } from "@/components/LightScenesCard";
@@ -15,7 +15,7 @@ import { PasswordGate } from "@/components/PasswordGate";
 
 export default function HomePage() {
   const { status, telemetry, config, history, setConfig, sendCommand, saveConfigToEsp, needsAuth, authError, loginWithPassword } =
-    useAquariumBlynk();
+  useAquariumControl();
   const [activeTab, setActiveTab] = useState<"dashboard" | "circadian" | "outlets">("circadian");
   const [simMinute, setSimMinute] = useState<number>(12 * 60);
   const [nowMinute, setNowMinute] = useState(12 * 60); // placeholder estável no prerender
