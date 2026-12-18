@@ -7,7 +7,8 @@ import {
   PhotoperiodConfig,
   TelemetryHistoryPoint,
 } from "@/types/aquarium";
-import { evaluateSolarState } from "@/lib/solarMath";
+
+export type HistoryRange = "12h" | "24h" | "7d" | "30d" | "90d";
 
 export const DEFAULT_CONFIG: PhotoperiodConfig = {
   autoLuz: true,
@@ -40,29 +41,22 @@ const DEFAULT_TELEMETRY: AquariumTelemetry = {
   chaves: [1, 1, 1, 1],
 };
 
-function buildInitialHistory(cfg: PhotoperiodConfig): TelemetryHistoryPoint[] {
-  const points: TelemetryHistoryPoint[] = [];
-  for (let m = 0; m < 1440; m += 30) {
-    const solar = evaluateSolarState(m, cfg);
-    const ambientWave = Math.sin(((m - 480) / 1440) * Math.PI * 2) * 0.45;
-    const temp = Number((cfg.tempAlvo + ambientWave).toFixed(1));
-
-    points.push({
-      minuteOfDay: m,
-      temp,
-      aquecedor: temp < cfg.tempAlvo - cfg.histerese + 0.1,
-      chiller: temp > cfg.tempAlvo + cfg.histerese - 0.1,
-      co2: solar.co2Active,
-      luzBrilho: Math.round(solar.brightness),
-    });
-  }
-  return points;
-}
-
 interface MqttSessionCreds {
   url: string;
   username?: string;
   password?: string;
+}
+
+interface TelemetrySeriesResponse {
+  points: Array<{
+    recordedAt: string;
+    temp: number;
+    brilho: number;
+    filtro: boolean;
+    co2: boolean;
+    aquecedor: boolean;
+    chiller: boolean;
+  }>;
 }
 
 export function useAquariumControl() {
@@ -71,12 +65,42 @@ export function useAquariumControl() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [telemetry, setTelemetry] = useState<AquariumTelemetry>(DEFAULT_TELEMETRY);
   const [config, setConfig] = useState<PhotoperiodConfig>(DEFAULT_CONFIG);
-  const [history, setHistory] = useState<TelemetryHistoryPoint[]>(() =>
-    buildInitialHistory(DEFAULT_CONFIG)
-  );
+  const [history, setHistory] = useState<TelemetryHistoryPoint[]>([]);
 
   const clientRef = useRef<MqttClient | null>(null);
   const initialConfigLoaded = useRef(false);
+
+  const loadHistoryFromSupabase = useCallback(async (range: HistoryRange = "24h") => {
+    try {
+      const res = await fetch(`/api/telemetry/series?range=${range}`, {
+        cache: "no-store",
+      });
+      if (res.status === 401) {
+        setNeedsAuth(true);
+        return;
+      }
+      if (!res.ok) return;
+
+      const data = (await res.json()) as TelemetrySeriesResponse;
+
+      if (Array.isArray(data.points) && data.points.length > 0) {
+        const mapped: TelemetryHistoryPoint[] = data.points.map((pt) => {
+          const dt = new Date(pt.recordedAt);
+          return {
+            minuteOfDay: dt.getHours() * 60 + dt.getMinutes(),
+            temp: Number(pt.temp),
+            aquecedor: Boolean(pt.aquecedor),
+            chiller: Boolean(pt.chiller),
+            co2: Boolean(pt.co2),
+            luzBrilho: Number(pt.brilho ?? 0),
+          };
+        });
+        setHistory(mapped);
+      }
+    } catch {
+      // Mantém o histórico atual em caso de falha transitória
+    }
+  }, []);
 
   const disconnectMqtt = useCallback(() => {
     if (clientRef.current) {
@@ -109,6 +133,7 @@ export function useAquariumControl() {
       }
 
       setNeedsAuth(false);
+      await loadHistoryFromSupabase("24h");
       const creds = (await res.json()) as MqttSessionCreds;
 
       const client = mqtt.connect(creds.url, {
@@ -177,7 +202,7 @@ export function useAquariumControl() {
     } catch {
       setStatus("connecting");
     }
-  }, [disconnectMqtt]);
+  }, [disconnectMqtt, loadHistoryFromSupabase]);
 
   useEffect(() => {
     connectMqtt();
@@ -300,6 +325,7 @@ export function useAquariumControl() {
     telemetry,
     config,
     history,
+    refreshHistory: loadHistoryFromSupabase,
     setConfig,
     sendCommand,
     saveConfigToEsp,

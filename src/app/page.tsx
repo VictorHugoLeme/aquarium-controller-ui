@@ -14,9 +14,21 @@ import { DashboardView } from "@/components/dashboard/DashboardView";
 import { PasswordGate } from "@/components/PasswordGate";
 
 export default function HomePage() {
-  const { status, telemetry, config, history, setConfig, sendCommand, saveConfigToEsp, needsAuth, authError, loginWithPassword } =
-  useAquariumControl();
-  const [activeTab, setActiveTab] = useState<"dashboard" | "circadian" | "outlets">("circadian");
+  const {
+    status,
+    telemetry,
+    config,
+    history,
+    refreshHistory,
+    setConfig,
+    sendCommand,
+    saveConfigToEsp,
+    needsAuth,
+    authError,
+    loginWithPassword,
+  } = useAquariumControl();
+
+  const [activeTab, setActiveTab] = useState<"dashboard" | "circadian" | "outlets">("dashboard");
   const [simMinute, setSimMinute] = useState<number>(12 * 60);
   const [nowMinute, setNowMinute] = useState(12 * 60); // placeholder estável no prerender
   const [persistedConfig, setPersistedConfig] = useState(config);
@@ -34,7 +46,7 @@ export default function HomePage() {
     return () => clearInterval(id);
   }, []);
 
-  // Sincroniza referência base quando o Blynk entrega o estado salvo no V2 e não há edições locais
+  // Sincroniza referência base quando o broker entrega o estado salvo e não há edições locais
   useEffect(() => {
     if (!dirty) {
       setPersistedConfig(config);
@@ -73,6 +85,7 @@ export default function HomePage() {
           config={config}
           history={history}
           currentMinute={nowMinute}
+          onChangeRange={refreshHistory}
         />
       ) : activeTab === "circadian" ? (
         <div className="space-y-5">

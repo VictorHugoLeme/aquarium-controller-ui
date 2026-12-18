@@ -1,4 +1,9 @@
-import { AquariumTelemetry, PhotoperiodConfig, TelemetryHistoryPoint } from "@/types/aquarium";
+import {
+  AquariumTelemetry,
+  PhotoperiodConfig,
+  TelemetryHistoryPoint,
+} from "@/types/aquarium";
+import type { HistoryRange } from "@/hooks/useAquariumControl";
 import { ThermalTargetCard } from "./ThermalTargetCard";
 import { CircadianRingCard } from "./CircadianRingCard";
 import { TelemetryTimelineChart } from "./TelemetryTimelineChart";
@@ -8,6 +13,7 @@ interface DashboardViewProps {
   config: PhotoperiodConfig;
   history: TelemetryHistoryPoint[];
   currentMinute: number;
+  onChangeRange?: (range: HistoryRange) => void;
 }
 
 export function DashboardView({
@@ -15,6 +21,7 @@ export function DashboardView({
   config,
   history,
   currentMinute,
+  onChangeRange,
 }: DashboardViewProps) {
   const quickStates = [
     { label: "Filtro", active: telemetry.filtro, color: "#38bdf8" },
@@ -60,7 +67,11 @@ export function DashboardView({
       </div>
 
       {/* Linha 2: Histórico temporal combinado */}
-      <TelemetryTimelineChart history={history} config={config} />
+      <TelemetryTimelineChart
+        history={history}
+        config={config}
+        onChangeRange={onChangeRange}
+      />
     </div>
   );
 }

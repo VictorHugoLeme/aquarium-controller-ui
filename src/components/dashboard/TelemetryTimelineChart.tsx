@@ -1,12 +1,31 @@
+"use client";
+
+import { useState } from "react";
 import { PhotoperiodConfig, TelemetryHistoryPoint } from "@/types/aquarium";
 import { minutesToHHMM } from "@/lib/solarMath";
+import type { HistoryRange } from "@/hooks/useAquariumControl";
 
 interface TelemetryTimelineChartProps {
   history: TelemetryHistoryPoint[];
   config: PhotoperiodConfig;
+  onChangeRange?: (range: HistoryRange) => void;
 }
 
-export function TelemetryTimelineChart({ history, config }: TelemetryTimelineChartProps) {
+const RANGES: ReadonlyArray<{ id: HistoryRange; label: string }> = [
+  { id: "12h", label: "12h" },
+  { id: "24h", label: "24h" },
+  { id: "7d", label: "7d" },
+  { id: "30d", label: "30d" },
+  { id: "90d", label: "90d" },
+];
+
+export function TelemetryTimelineChart({
+  history,
+  config,
+  onChangeRange,
+}: TelemetryTimelineChartProps) {
+  const [selectedRange, setSelectedRange] = useState<HistoryRange>("24h");
+
   const width = 640;
   const height = 245;
   const padL = 36;
@@ -16,14 +35,58 @@ export function TelemetryTimelineChart({ history, config }: TelemetryTimelineCha
   const tempH = tempBottom - padTop;
   const chartW = width - padL - padR;
 
-  if (history.length < 2) return null;
+  const handleRangeClick = (range: HistoryRange) => {
+    setSelectedRange(range);
+    onChangeRange?.(range);
+  };
+
+  if (history.length < 2) {
+    return (
+      <section className="soft-card rounded-3xl p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold text-[#e6e8ec]">
+              Histórico Térmico &amp; Acionamentos
+            </h2>
+            <p className="text-xs text-[#8b929e]">
+              Correlação entre temperatura, fotoperíodo e relés
+            </p>
+          </div>
+
+          {onChangeRange && (
+            <div className="flex items-center gap-1 bg-[#101215] rounded-full p-1">
+              {RANGES.map((r) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => handleRangeClick(r.id)}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-mono transition ${
+                    selectedRange === r.id
+                      ? "bg-[#232730] text-[#e6e8ec]"
+                      : "text-[#5a606b] hover:text-[#8b929e]"
+                  }`}
+                >
+                  {r.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="soft-inset rounded-2xl p-6 text-center text-xs text-[#8b929e]">
+          Aguardando pelo menos 2 leituras gravadas no Supabase para traçar a curva.
+        </div>
+      </section>
+    );
+  }
 
   const temps = history.map((h) => h.temp);
   const minT = Math.min(config.tempAlvo - 1.0, ...temps) - 0.2;
   const maxT = Math.max(config.tempAlvo + 1.0, ...temps) + 0.2;
 
   const toX = (idx: number) => padL + (idx / (history.length - 1)) * chartW;
-  const toY = (t: number) => tempBottom - ((t - minT) / Math.max(0.5, maxT - minT)) * tempH;
+  const toY = (t: number) =>
+    tempBottom - ((t - minT) / Math.max(0.5, maxT - minT)) * tempH;
 
   const tempPoints = history
     .map((pt, idx) => `${toX(idx).toFixed(1)},${toY(pt.temp).toFixed(1)}`)
@@ -64,29 +127,62 @@ export function TelemetryTimelineChart({ history, config }: TelemetryTimelineCha
   ];
 
   const slotW = chartW / (history.length - 1);
-  const labelIndexes = [0, Math.floor(history.length * 0.25), Math.floor(history.length * 0.5), Math.floor(history.length * 0.75), history.length - 1];
+  const labelIndexes = Array.from(
+    new Set([
+      0,
+      Math.floor(history.length * 0.25),
+      Math.floor(history.length * 0.5),
+      Math.floor(history.length * 0.75),
+      history.length - 1,
+    ])
+  );
 
   return (
     <section className="soft-card rounded-3xl p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-base font-semibold text-[#e6e8ec]">Histórico Térmico & Acionamentos</h2>
-          <p className="text-xs text-[#8b929e]">Correlação entre temperatura, fotoperíodo e relés</p>
+          <h2 className="text-base font-semibold text-[#e6e8ec]">
+            Histórico Térmico &amp; Acionamentos
+          </h2>
+          <p className="text-xs text-[#8b929e]">
+            Correlação entre temperatura, fotoperíodo e relés
+          </p>
         </div>
 
-        <div className="flex items-center gap-3 text-[11px] text-[#8b929e]">
-          <span className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-[#e2e8f0]" /> Luz
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-[#34d399]" /> CO₂
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-[#fb923c]" /> Aquec.
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-[#38bdf8]" /> Chiller
-          </span>
+        <div className="flex flex-wrap items-center gap-3">
+          {onChangeRange && (
+            <div className="flex items-center gap-1 bg-[#101215] rounded-full p-1">
+              {RANGES.map((r) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => handleRangeClick(r.id)}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-mono transition ${
+                    selectedRange === r.id
+                      ? "bg-[#232730] text-[#e6e8ec]"
+                      : "text-[#5a606b] hover:text-[#8b929e]"
+                  }`}
+                >
+                  {r.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="flex items-center gap-3 text-[11px] text-[#8b929e]">
+            <span className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-[#e2e8f0]" /> Luz
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-[#34d399]" /> CO₂
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-[#fb923c]" /> Aquec.
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-[#38bdf8]" /> Chiller
+            </span>
+          </div>
         </div>
       </div>
 
