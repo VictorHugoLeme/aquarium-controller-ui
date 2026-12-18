@@ -43,7 +43,7 @@ export function LightScheduleCard({ config, onChange }: LightScheduleCardProps) 
     <section className="soft-card rounded-3xl p-5 space-y-5">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-base font-semibold text-[#e6e8ec]">Iluminação SK6812</h2>
+          <h2 className="text-base font-semibold text-[#e6e8ec]">Configuração do Fotoperíodo</h2>
           <p className="text-xs text-[#8b929e]">
             Platô de <span className="font-mono text-[#e6e8ec]">{platoHours}h</span> • Ciclo total{" "}
             <span className="font-mono text-[#e6e8ec]">
@@ -123,9 +123,6 @@ export function LightScheduleCard({ config, onChange }: LightScheduleCardProps) 
               update("corPlato", nextHex8 as PhotoperiodConfig["corPlato"])
             }
           />
-          <p className="text-[10px] text-[#737b88]">
-            W controla o LED branco do SK6812; não é transparência.
-          </p>
         </div>
       </div>
 
@@ -133,7 +130,7 @@ export function LightScheduleCard({ config, onChange }: LightScheduleCardProps) 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="soft-inset rounded-2xl p-3.5 space-y-2.5">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-[#e08e55]">Fade In (Amanhecer)</p>
+            <p className="text-xs font-medium text-[#e08e55]">Amanhecer</p>
             <span className="font-mono text-[11px] text-[#8b929e]">
               {minutesToHHMM(solar.sunriseStartMin)} → {minutesToHHMM(minInicioPlato)}
             </span>
@@ -155,7 +152,7 @@ export function LightScheduleCard({ config, onChange }: LightScheduleCardProps) 
 
         <div className="soft-inset rounded-2xl p-3.5 space-y-2.5">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-[#d96b43]">Fade Out (Anoitecer)</p>
+            <p className="text-xs font-medium text-[#d96b43]">Anoitecer</p>
             <span className="font-mono text-[11px] text-[#8b929e]">
               {minutesToHHMM(minFimPlato)} → {minutesToHHMM(solar.sunsetEndMin)}
             </span>
@@ -187,7 +184,7 @@ export function LightScheduleCard({ config, onChange }: LightScheduleCardProps) 
         <input
           type="range"
           min={0}
-          max={15}
+          max={100}
           value={brilhoNoturno}
           onChange={(e) => update("brilhoNoturno", Number(e.target.value))}
           className="soft-slider w-28"

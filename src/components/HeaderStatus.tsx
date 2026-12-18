@@ -7,7 +7,7 @@ interface Props {
 
 export function HeaderStatus({ status, telemetry }: Props) {
   const statusMap = {
-    online: { label: "ESP32 Online", dot: "#4ade80" },
+    online: { label: "Controlador Online", dot: "#4ade80" },
     connecting: { label: "Conectando...", dot: "#fbbf24" },
     local: { label: "Modo Bancada", dot: "#8b929e" },
   }[status];

@@ -159,7 +159,7 @@ export function LightScenesCard({
         <div>
           <h2 className="text-base font-semibold text-[#e6e8ec]">Cenas &amp; Atmosfera</h2>
           <p className="text-xs text-[#8b929e]">
-            Modos visuais da fita SK6812 e efeitos climáticos
+            Modos visuais e efeitos climáticos
           </p>
         </div>
 
