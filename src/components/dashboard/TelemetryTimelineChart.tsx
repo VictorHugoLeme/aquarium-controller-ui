@@ -60,11 +60,10 @@ export function TelemetryTimelineChart({
                   key={r.id}
                   type="button"
                   onClick={() => handleRangeClick(r.id)}
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-mono transition ${
-                    selectedRange === r.id
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-mono transition ${selectedRange === r.id
                       ? "bg-[#232730] text-[#e6e8ec]"
                       : "text-[#5a606b] hover:text-[#8b929e]"
-                  }`}
+                    }`}
                 >
                   {r.label}
                 </button>
@@ -145,7 +144,8 @@ export function TelemetryTimelineChart({
             Histórico Térmico &amp; Acionamentos
           </h2>
           <p className="text-xs text-[#8b929e]">
-            Correlação entre temperatura, fotoperíodo e relés
+            Correlação entre temperatura, fotoperíodo e relés •{" "}
+            <span className="font-mono text-[#e6e8ec]">{history.length} leituras</span>
           </p>
         </div>
 
@@ -157,11 +157,10 @@ export function TelemetryTimelineChart({
                   key={r.id}
                   type="button"
                   onClick={() => handleRangeClick(r.id)}
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-mono transition ${
-                    selectedRange === r.id
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-mono transition ${selectedRange === r.id
                       ? "bg-[#232730] text-[#e6e8ec]"
                       : "text-[#5a606b] hover:text-[#8b929e]"
-                  }`}
+                    }`}
                 >
                   {r.label}
                 </button>
