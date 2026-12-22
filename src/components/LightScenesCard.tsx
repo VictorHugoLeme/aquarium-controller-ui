@@ -2,7 +2,14 @@
 
 import { useState } from "react";
 import { PhotoperiodConfig } from "@/types/aquarium";
-import { RgbwColorPicker, normalizarCorRGBW } from "@/components/RgbwColorPicker";
+import { ColorPicker } from "@/components/ColorPicker";
+import {
+  DEFAULT_GRADIENT_STOPS,
+  GradientPayload,
+  GradientSceneEditor,
+} from "@/components/GradientSceneEditor";
+import { normalizarCorRGBW } from "@/lib/color";
+import { payloadSetGradiente } from "@/lib/gradient";
 
 type SceneName =
   | "circadiano"
@@ -10,11 +17,12 @@ type SceneName =
   | "nuvens"
   | "spot"
   | "manutencao"
-  | "tempestade";
+  | "tempestade"
+  | "gradiente";
 
 interface LightScenesCardProps {
   config: PhotoperiodConfig;
-  activeCena?: number; // 0: Circadiano, 1: Manual Full, 2: Spot, 3: Nuvens, 4: Manutenção, 5: Tempestade
+  activeCena?: number; // 0: Circadiano, 1: Manual Full, 2: Spot, 3: Nuvens, 4: Manutenção, 5: Tempestade, 6: Gradiente
   onChangeConfig: (next: PhotoperiodConfig) => void;
   onToggleNuvensAuto?: (nextValue: boolean) => void;
   onCommand: (cmd: string, extraPayload?: Record<string, unknown>) => void;
@@ -27,6 +35,7 @@ const CENA_INDEX_TO_NAME: Record<number, SceneName> = {
   3: "nuvens",
   4: "manutencao",
   5: "tempestade",
+  6: "gradiente",
 };
 
 const CENAS_DISPONIVEIS: ReadonlyArray<{
@@ -64,6 +73,11 @@ const CENAS_DISPONIVEIS: ReadonlyArray<{
     titulo: "Tempestade",
     subtitulo: "Nublado + relâmpagos",
   },
+  {
+    id: "gradiente",
+    titulo: "Gradiente",
+    subtitulo: "Cores ao longo da luminária",
+  },
 ];
 
 export function LightScenesCard({
@@ -86,6 +100,16 @@ export function LightScenesCard({
   const [spotBrilho, setSpotBrilho] = useState<number>(85);
   const [spotFundo, setSpotFundo] = useState<number>(5);
   const [spotCor, setSpotCor] = useState<string>(corInicial);
+
+  // Último gradiente enviado: retoma o rascunho ao reabrir a cena
+  const [ultimoGradiente, setUltimoGradiente] = useState<GradientPayload>(() =>
+    payloadSetGradiente(DEFAULT_GRADIENT_STOPS, 80)
+  );
+  const applyGradient = (payload: GradientPayload) => {
+    setSelectedScene("gradiente");
+    setUltimoGradiente(payload);
+    onCommand("set_gradiente", payload);
+  };
 
   const currentScene: SceneName =
     typeof activeCena === "number" && CENA_INDEX_TO_NAME[activeCena]
@@ -146,6 +170,11 @@ export function LightScenesCard({
 
     if (scene === "spot") {
       applySpotParams(spotX, spotLargura, spotBrilho, spotFundo, spotCor);
+      return;
+    }
+
+    if (scene === "gradiente") {
+      applyGradient(ultimoGradiente);
       return;
     }
 
@@ -246,7 +275,7 @@ export function LightScenesCard({
             />
           </div>
 
-          <RgbwColorPicker
+          <ColorPicker
             label="Cor da Luz (RGBW)"
             value={manualCor}
             onChange={setManualCor}
@@ -350,7 +379,7 @@ export function LightScenesCard({
             </div>
           </div>
 
-          <RgbwColorPicker
+          <ColorPicker
             label="Cor do Foco (RGBW)"
             value={spotCor}
             onChange={setSpotCor}
@@ -361,6 +390,10 @@ export function LightScenesCard({
         </div>
       )}
 
+      {/* Painel de Configuração Contextual: Gradiente */}
+      {currentScene === "gradiente" && (
+        <GradientSceneEditor onApply={applyGradient} initial={ultimoGradiente} />
+      )}
     </section>
   );
 }

@@ -306,6 +306,10 @@ export function useAquariumControl() {
             cena: 2,
           };
         }
+        if (cmd === "set_gradiente") {
+          const br = Number(extraPayload.brilho ?? prev.brilho);
+          return { ...prev, autoLuz: false, luzLigada: br > 0, brilho: br, cena: 6 };
+        }
         if (cmd === "set_cena") {
           const mapaCenas: Record<string, number> = {
             circadiano: 0,
@@ -314,6 +318,7 @@ export function useAquariumControl() {
             nuvens: 3,
             manutencao: 4,
             tempestade: 5,
+            gradiente: 6,
           };
           const nome = String(extraPayload.nome ?? "circadiano");
           const idx = mapaCenas[nome] ?? 0;

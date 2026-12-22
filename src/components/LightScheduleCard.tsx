@@ -1,6 +1,7 @@
 import { PhotoperiodConfig } from "@/types/aquarium";
 import { evaluateSolarState, hhmmToMinutes, minutesToHHMM } from "@/lib/solarMath";
-import { RgbwColorPicker, normalizarCorRGBW } from "@/components/RgbwColorPicker";
+import { ColorPicker } from "@/components/ColorPicker";
+import { normalizarCorRGBW } from "@/lib/color";
 
 interface LightScheduleCardProps {
   config: PhotoperiodConfig;
@@ -116,7 +117,7 @@ export function LightScheduleCard({ config, onChange }: LightScheduleCardProps) 
         </div>
 
         <div className="space-y-1">
-          <RgbwColorPicker
+          <ColorPicker
             label="Cor do Platô (RGBW)"
             value={corPlato}
             onChange={(nextHex8) =>
