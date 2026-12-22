@@ -1,18 +1,60 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PhotoperiodConfig } from "@/types/aquarium";
-import { evaluateSolarState, minutesToHHMM } from "@/lib/solarMath";
+import {
+  DEMO_TIMEOUT_MS,
+  demoMinute,
+  evaluateSolarState,
+  minutesToHHMM,
+} from "@/lib/solarMath";
 
 interface Props {
   config: PhotoperiodConfig;
   simMinute: number;
   onChangeSimMinute: (min: number) => void;
+  /** Demo rápida ativa no ESP (telemetria "demo") */
+  demoAtivo?: boolean;
+  onToggleDemo?: (ligar: boolean) => void;
 }
 
-export function CircadianChart({ config, simMinute, onChangeSimMinute }: Props) {
+export function CircadianChart({
+  config,
+  simMinute,
+  onChangeSimMinute,
+  demoAtivo = false,
+  onToggleDemo,
+}: Props) {
   const svgRef = useRef<SVGSVGElement | null>(null);
-  const current = evaluateSolarState(simMinute, config);
+
+  // Instante (local) em que a demo começou: aproxima o relógio acelerado do ESP
+  const [demoDesde, setDemoDesde] = useState<number | null>(null);
+  const [agora, setAgora] = useState(0);
+  const [demoAnterior, setDemoAnterior] = useState(demoAtivo);
+  if (demoAtivo !== demoAnterior) {
+    setDemoAnterior(demoAtivo);
+    if (!demoAtivo) setDemoDesde(null);
+  }
+
+  useEffect(() => {
+    if (!demoAtivo) return;
+    const tick = () => {
+      const t = Date.now();
+      setAgora(t);
+      setDemoDesde((d) => d ?? t);
+    };
+    const first = setTimeout(tick, 0);
+    const id = setInterval(tick, 250);
+    return () => {
+      clearTimeout(first);
+      clearInterval(id);
+    };
+  }, [demoAtivo]);
+
+  const decorrido = demoDesde !== null ? Math.max(0, agora - demoDesde) : 0;
+  const restanteS = Math.max(0, Math.ceil((DEMO_TIMEOUT_MS - decorrido) / 1000));
+  const cursorMinute = demoAtivo && demoDesde !== null ? demoMinute(config, decorrido) : simMinute;
+  const current = evaluateSolarState(cursorMinute, config);
 
   const width = 600;
   const height = 200;
@@ -37,7 +79,7 @@ export function CircadianChart({ config, simMinute, onChangeSimMinute }: Props) 
       min: m,
       x: toX(m),
       y: toY(st.brightness),
-      color: st.hexColor,
+      color: st.cssColor,
       bri: st.brightness,
     });
   }
@@ -51,7 +93,7 @@ export function CircadianChart({ config, simMinute, onChangeSimMinute }: Props) 
 
   const co2X1 = toX(current.co2StartMin);
   const co2X2 = toX(current.co2EndMin);
-  const cursorX = toX(simMinute);
+  const cursorX = toX(cursorMinute);
   const cursorY = toY(current.brightness);
 
   return (
@@ -60,7 +102,7 @@ export function CircadianChart({ config, simMinute, onChangeSimMinute }: Props) 
         <div className="flex items-center gap-2.5">
           <span
             className="w-3 h-3 rounded-full shrink-0"
-            style={{ backgroundColor: current.hexColor }}
+            style={{ backgroundColor: current.cssColor }}
           />
           <div>
             <p className="text-xs text-[#8b929e]">Perfil Circadiano 24h</p>
@@ -79,10 +121,43 @@ export function CircadianChart({ config, simMinute, onChangeSimMinute }: Props) 
             CO₂ {current.co2Active ? "Ligado" : "Desligado"}
           </span>
           <span className="font-mono text-sm font-semibold text-[#e6e8ec]">
-            {minutesToHHMM(simMinute)} • {Math.round(current.brightness)}%
+            {minutesToHHMM(cursorMinute)} • {Math.round(current.brightness)}%
           </span>
         </div>
       </div>
+
+      {onToggleDemo && (
+        <div className="flex items-center justify-between gap-3 text-[11px]">
+          <span className="text-[#8b929e]">
+            {demoAtivo
+              ? `Demo na luminária: 24 h em 60 s • desliga em ${Math.floor(restanteS / 60)}:${String(restanteS % 60).padStart(2, "0")}`
+              : "Ver o ciclo completo na luminária em 60 s (CO₂ e termostato não são afetados)"}
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={demoAtivo}
+            aria-label="Demo rápida do ciclo circadiano"
+            onClick={() => onToggleDemo(!demoAtivo)}
+            className={`shrink-0 flex items-center gap-2 px-3 py-1.5 rounded-full font-medium transition ${
+              demoAtivo ? "soft-btn-active text-[#fbbf24]" : "soft-btn text-[#8b929e]"
+            }`}
+          >
+            <span>Demo</span>
+            <span
+              className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${
+                demoAtivo ? "bg-[#fbbf24]/30" : "bg-[#101215]"
+              }`}
+            >
+              <span
+                className={`inline-block h-3 w-3 transform rounded-full transition-transform ${
+                  demoAtivo ? "translate-x-3.5 bg-[#fbbf24]" : "translate-x-0.5 bg-[#5a606b]"
+                }`}
+              />
+            </span>
+          </button>
+        </div>
+      )}
 
       <div className="soft-inset rounded-2xl p-3 select-none touch-none">
         <svg
@@ -158,7 +233,7 @@ export function CircadianChart({ config, simMinute, onChangeSimMinute }: Props) 
           />
 
           {/* Ponto indicador sobre a curva solar */}
-          <circle cx={cursorX} cy={cursorY} r="5.5" fill={current.hexColor} />
+          <circle cx={cursorX} cy={cursorY} r="5.5" fill={current.cssColor} />
 
           {/* Rótulos horários na base */}
           {[0, 360, 720, 1080, 1440].map((m) => (

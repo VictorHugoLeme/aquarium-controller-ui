@@ -27,6 +27,7 @@ export interface PhotoperiodConfig {
     chiller: boolean;
     cena: number;
     chaves: number[],
+    demo?: boolean;     // demo rápida do ciclo circadiano ativa no ESP
     sensorOk?: boolean; // false = DS18B20 em falha (aquecedor/chiller bloqueados no ESP)
   }
   

@@ -203,7 +203,8 @@ export function useAquariumControl() {
           setTelemetry((prev) => ({ ...prev, ...update }));
 
           // Mensagem retida = último estado conhecido, não uma leitura nova "de agora"
-          if (packet.retain || !LIVE_APPEND_RANGES.has(rangeRef.current)) return;
+          // Demo rápida acelera o brilho: não é uma leitura real do aquário
+          if (packet.retain || update.demo || !LIVE_APPEND_RANGES.has(rangeRef.current)) return;
 
           const now = Date.now();
           const cutoff = now - RANGE_MS[rangeRef.current];
@@ -305,6 +306,10 @@ export function useAquariumControl() {
             brilho: Number(extraPayload.brilho ?? prev.brilho),
             cena: 2,
           };
+        }
+        if (cmd === "set_demo") {
+          const on = Boolean(extraPayload.on);
+          return on ? { ...prev, demo: true, autoLuz: true, luzLigada: true, cena: 0 } : { ...prev, demo: false };
         }
         if (cmd === "set_gradiente") {
           const br = Number(extraPayload.brilho ?? prev.brilho);

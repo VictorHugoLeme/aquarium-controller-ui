@@ -20,6 +20,10 @@ export async function POST(req: NextRequest) {
     if (body.sensorOk === false) {
       return NextResponse.json({ ok: true, skipped: "sensor_fail" }, { status: 202 });
     }
+    // Demo rápida: brilho acelerado não representa o aquário; não grava no histórico.
+    if (body.demo === true) {
+      return NextResponse.json({ ok: true, skipped: "demo" }, { status: 202 });
+    }
 
     const { rows } = await pool.query(
       `INSERT INTO telemetry (temp, brilho, filtro, co2, aquecedor, chiller)

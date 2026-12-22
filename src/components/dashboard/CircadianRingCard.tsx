@@ -44,7 +44,7 @@ export function CircadianRingCard({
     const s = evaluateSolarState(m + 10, config);
     segments.push({
       d: describeArc(cx, cy, outerR, m, m + 20.5),
-      color: s.brightness > 0 ? s.hexColor : "#1e222a",
+      color: s.brightness > 0 ? s.cssColor : "#1e222a",
       active: s.brightness > 0,
     });
   }

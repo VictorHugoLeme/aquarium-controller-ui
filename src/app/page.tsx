@@ -95,6 +95,8 @@ export default function HomePage() {
             config={config}
             simMinute={simMinute}
             onChangeSimMinute={setSimMinute}
+            demoAtivo={Boolean(telemetry.demo)}
+            onToggleDemo={(ligar) => sendCommand("set_demo", { on: ligar })}
           />
           <LightScenesCard
             config={config}
