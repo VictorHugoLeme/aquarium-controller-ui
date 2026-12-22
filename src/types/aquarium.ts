@@ -2,7 +2,7 @@ export interface PhotoperiodConfig {
     autoLuz: boolean;
     nuvensAuto: boolean;
     maxBrilho: number;
-    corPlato: string; // hex #RRGGBB — cor do pleno sol
+    corPlato: string; // #RRGGBBAA — cor do pleno sol; AA é o canal W (branco), não transparência
     minInicioPlato: number;
     minFimPlato: number;
     duracaoFadeIn: number;
@@ -27,9 +27,11 @@ export interface PhotoperiodConfig {
     chiller: boolean;
     cena: number;
     chaves: number[],
+    sensorOk?: boolean; // false = DS18B20 em falha (aquecedor/chiller bloqueados no ESP)
   }
   
   export interface TelemetryHistoryPoint {
+    ts: number;          // epoch em ms
     minuteOfDay: number; // 0 a 1439
     temp: number;        // °C lido pelo DS18B20
     aquecedor: boolean;

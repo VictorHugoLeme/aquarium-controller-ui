@@ -16,11 +16,11 @@ import { PasswordGate } from "@/components/PasswordGate";
 export default function HomePage() {
   const {
     status,
+    deviceOnline,
     telemetry,
-    config,
+    config: deviceConfig,
     history,
     refreshHistory,
-    setConfig,
     sendCommand,
     saveConfigToEsp,
     needsAuth,
@@ -31,8 +31,10 @@ export default function HomePage() {
   const [activeTab, setActiveTab] = useState<"dashboard" | "circadian" | "outlets">("dashboard");
   const [simMinute, setSimMinute] = useState<number>(12 * 60);
   const [nowMinute, setNowMinute] = useState(12 * 60); // placeholder estável no prerender
-  const [persistedConfig, setPersistedConfig] = useState(config);
+  // Rascunho local editado pelos cards; deviceConfig é o que o ESP confirmou.
+  const [config, setConfig] = useState(deviceConfig);
   const [dirty, setDirty] = useState(false);
+  const persistedConfig = deviceConfig;
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   // Relógio local para o anel do dashboard (só no client — evita Date no prerender)
@@ -46,12 +48,13 @@ export default function HomePage() {
     return () => clearInterval(id);
   }, []);
 
-  // Sincroniza referência base quando o broker entrega o estado salvo e não há edições locais
-  useEffect(() => {
-    if (!dirty) {
-      setPersistedConfig(config);
-    }
-  }, [config, dirty]);
+  // Sem edições locais, o rascunho acompanha a config do ESP (inclusive mudanças
+  // feitas em outro dispositivo). Com edições pendentes, o rascunho é preservado.
+  const [lastDeviceConfig, setLastDeviceConfig] = useState(deviceConfig);
+  if (deviceConfig !== lastDeviceConfig) {
+    setLastDeviceConfig(deviceConfig);
+    if (!dirty) setConfig(deviceConfig);
+  }
 
   if (needsAuth) {
     return <PasswordGate error={authError} onSubmit={loginWithPassword} />;
@@ -64,7 +67,6 @@ export default function HomePage() {
 
   const handleConfirmSave = () => {
     saveConfigToEsp(config);
-    setPersistedConfig(config);
     setDirty(false);
     setConfirmOpen(false);
   };
@@ -77,7 +79,7 @@ export default function HomePage() {
 
   return (
     <main className="max-w-2xl mx-auto px-4 pt-5 pb-28 space-y-5">
-      <HeaderStatus status={status} telemetry={telemetry} />
+      <HeaderStatus status={status} deviceOnline={deviceOnline} telemetry={telemetry} />
 
       {activeTab === "dashboard" ? (
         <DashboardView
@@ -99,10 +101,15 @@ export default function HomePage() {
             activeCena={telemetry.cena}
             onChangeConfig={handleConfigEdit}
             onToggleNuvensAuto={(nextValue) => {
-              const updated = { ...config, nuvensAuto: nextValue };
-              saveConfigToEsp(updated);
-              setPersistedConfig(updated);
-              setDirty(false);
+              // Salva só este campo sobre a config do ESP, sem enviar edições
+              // pendentes do rascunho; o rascunho recebe o mesmo valor.
+              saveConfigToEsp({ ...persistedConfig, nuvensAuto: nextValue });
+              const nextDraft = { ...config, nuvensAuto: nextValue };
+              setConfig(nextDraft);
+              setDirty(
+                JSON.stringify(nextDraft) !==
+                  JSON.stringify({ ...persistedConfig, nuvensAuto: nextValue })
+              );
             }}
             onCommand={sendCommand}
           />

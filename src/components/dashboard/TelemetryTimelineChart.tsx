@@ -83,7 +83,20 @@ export function TelemetryTimelineChart({
   const minT = Math.min(config.tempAlvo - 1.0, ...temps) - 0.2;
   const maxT = Math.max(config.tempAlvo + 1.0, ...temps) + 0.2;
 
-  const toX = (idx: number) => padL + (idx / (history.length - 1)) * chartW;
+  // Eixo X proporcional ao tempo real (lacunas de dados aparecem como lacunas)
+  const t0 = history[0].ts;
+  const t1 = history[history.length - 1].ts;
+  const span = Math.max(1, t1 - t0);
+  const toX = (idx: number) => padL + ((history[idx].ts - t0) / span) * chartW;
+  // Segmentos mais longos que isso são tratados como falta de dados (sem preenchimento)
+  const maxGapMs = span / 20;
+  const multiDay = span > 36 * 3600_000;
+  const formatLabel = (idx: number) => {
+    const d = new Date(history[idx].ts);
+    return multiDay
+      ? `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`
+      : minutesToHHMM(history[idx].minuteOfDay);
+  };
   const toY = (t: number) =>
     tempBottom - ((t - minT) / Math.max(0.5, maxT - minT)) * tempH;
 
@@ -125,15 +138,18 @@ export function TelemetryTimelineChart({
     },
   ];
 
-  const slotW = chartW / (history.length - 1);
+  // Rótulos em posições de tempo uniformes (índice do ponto mais próximo)
   const labelIndexes = Array.from(
-    new Set([
-      0,
-      Math.floor(history.length * 0.25),
-      Math.floor(history.length * 0.5),
-      Math.floor(history.length * 0.75),
-      history.length - 1,
-    ])
+    new Set(
+      [0, 0.25, 0.5, 0.75, 1].map((f) => {
+        const target = t0 + f * span;
+        let best = 0;
+        for (let i = 1; i < history.length; i++) {
+          if (Math.abs(history[i].ts - target) < Math.abs(history[best].ts - target)) best = i;
+        }
+        return best;
+      })
+    )
   );
 
   return (
@@ -244,12 +260,12 @@ export function TelemetryTimelineChart({
                 fill="#191c22"
               />
               {history.slice(0, -1).map((pt, idx) =>
-                track.isOn(pt) ? (
+                track.isOn(pt) && history[idx + 1].ts - pt.ts <= maxGapMs ? (
                   <rect
                     key={idx}
                     x={toX(idx)}
                     y={track.y}
-                    width={Math.ceil(slotW)}
+                    width={Math.max(1, toX(idx + 1) - toX(idx) + 0.5)}
                     height={8}
                     rx={2}
                     fill={track.color}
@@ -271,7 +287,7 @@ export function TelemetryTimelineChart({
               fontSize="10"
               className="font-mono"
             >
-              {minutesToHHMM(history[idx].minuteOfDay)}
+              {formatLabel(idx)}
             </text>
           ))}
         </svg>

@@ -1,10 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Pool } from "pg";
-
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false },
-});
+import { getPool } from "@/lib/db";
 
 export async function POST(req: NextRequest) {
   const apiKey = process.env.TELEMETRY_API_KEY;
@@ -12,16 +7,19 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
   }
 
-  if (!process.env.DATABASE_URL) {
-    return NextResponse.json(
-      { error: "Erro ao gravar telemetria", detail: "DATABASE_URL ausente" },
-      { status: 500 }
-    );
+  const pool = getPool();
+  if (!pool) {
+    return NextResponse.json({ error: "Banco não configurado" }, { status: 503 });
   }
 
   try {
     const text = await req.text();
     const body = text ? JSON.parse(text) : {};
+
+    // Sensor em falha: o ESP reporta temp desatualizada/0. Não grava para não poluir o gráfico.
+    if (body.sensorOk === false) {
+      return NextResponse.json({ ok: true, skipped: "sensor_fail" }, { status: 202 });
+    }
 
     const { rows } = await pool.query(
       `INSERT INTO telemetry (temp, brilho, filtro, co2, aquecedor, chiller)
@@ -38,10 +36,8 @@ export async function POST(req: NextRequest) {
     );
     return NextResponse.json({ ok: true, ...rows[0] }, { status: 201 });
   } catch (err: unknown) {
-    const detail = err instanceof Error ? err.message : String(err);
-    return NextResponse.json(
-      { error: "Erro ao gravar telemetria", detail },
-      { status: 500 }
-    );
+    // Detalhes só no log do servidor; não expõe erro do banco ao chamador
+    console.error("[telemetry/ingest]", err);
+    return NextResponse.json({ error: "Erro ao gravar telemetria" }, { status: 500 });
   }
 }

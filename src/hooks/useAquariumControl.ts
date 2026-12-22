@@ -10,17 +10,35 @@ import {
 
 export type HistoryRange = "12h" | "24h" | "7d" | "30d" | "90d";
 
+const RANGE_MS: Record<HistoryRange, number> = {
+  "12h": 12 * 3600_000,
+  "24h": 24 * 3600_000,
+  "7d": 7 * 86400_000,
+  "30d": 30 * 86400_000,
+  "90d": 90 * 86400_000,
+};
+
+// Pontos ao vivo só são anexados nas janelas curtas; nas longas o
+// histórico agregado do banco já tem a resolução adequada.
+const LIVE_APPEND_RANGES = new Set<HistoryRange>(["12h", "24h"]);
+
+const TOPIC_STATUS = "aquario/status";
+const TOPIC_CONFIG = "aquario/config";
+const TOPIC_CMD = "aquario/cmd";
+const TOPIC_ONLINE = "aquario/online";
+
+// Espelha os padrões do firmware (include/config.h → PhotoperiodConfig)
 export const DEFAULT_CONFIG: PhotoperiodConfig = {
   autoLuz: true,
   nuvensAuto: true,
-  maxBrilho: 70,
-  corPlato: "#e6edf7",
+  maxBrilho: 100,
+  corPlato: "#e2e8f000",
   minInicioPlato: 9 * 60,
   minFimPlato: 17 * 60,
   duracaoFadeIn: 60,
   duracaoFadeOut: 90,
   minFimNoturno: 21 * 60,
-  brilhoNoturno: 5,
+  brilhoNoturno: 10,
   co2Auto: true,
   co2AntecipacaoMin: 60,
   co2DesligarAntesMin: 45,
@@ -59,18 +77,38 @@ interface TelemetrySeriesResponse {
   }>;
 }
 
+function toHistoryPoint(
+  ts: number,
+  data: { temp: number; aquecedor: boolean; chiller: boolean; co2: boolean; brilho?: number }
+): TelemetryHistoryPoint {
+  const dt = new Date(ts);
+  return {
+    ts,
+    minuteOfDay: dt.getHours() * 60 + dt.getMinutes(),
+    temp: Number(data.temp),
+    aquecedor: Boolean(data.aquecedor),
+    chiller: Boolean(data.chiller),
+    co2: Boolean(data.co2),
+    luzBrilho: Number(data.brilho ?? 0),
+  };
+}
+
 export function useAquariumControl() {
-  const [status, setStatus] = useState<"online" | "connecting" | "local">("local");
+  const [status, setStatus] = useState<"online" | "connecting" | "local">("connecting");
+  // null = ainda não sabemos (nenhuma mensagem em aquario/online)
+  const [deviceOnline, setDeviceOnline] = useState<boolean | null>(null);
   const [needsAuth, setNeedsAuth] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [telemetry, setTelemetry] = useState<AquariumTelemetry>(DEFAULT_TELEMETRY);
+  // Última config confirmada pelo ESP (tópico retido aquario/config)
   const [config, setConfig] = useState<PhotoperiodConfig>(DEFAULT_CONFIG);
   const [history, setHistory] = useState<TelemetryHistoryPoint[]>([]);
 
   const clientRef = useRef<MqttClient | null>(null);
-  const initialConfigLoaded = useRef(false);
+  const rangeRef = useRef<HistoryRange>("24h");
 
   const loadHistoryFromSupabase = useCallback(async (range: HistoryRange = "24h") => {
+    rangeRef.current = range;
     try {
       const res = await fetch(`/api/telemetry/series?range=${range}`, {
         cache: "no-store",
@@ -82,21 +120,12 @@ export function useAquariumControl() {
       if (!res.ok) return;
 
       const data = (await res.json()) as TelemetrySeriesResponse;
+      // Ignora resposta de um range que já foi trocado enquanto carregava
+      if (rangeRef.current !== range || !Array.isArray(data.points)) return;
 
-      if (Array.isArray(data.points) && data.points.length > 0) {
-        const mapped: TelemetryHistoryPoint[] = data.points.map((pt) => {
-          const dt = new Date(pt.recordedAt);
-          return {
-            minuteOfDay: dt.getHours() * 60 + dt.getMinutes(),
-            temp: Number(pt.temp),
-            aquecedor: Boolean(pt.aquecedor),
-            chiller: Boolean(pt.chiller),
-            co2: Boolean(pt.co2),
-            luzBrilho: Number(pt.brilho ?? 0),
-          };
-        });
-        setHistory(mapped);
-      }
+      setHistory(
+        data.points.map((pt) => toHistoryPoint(new Date(pt.recordedAt).getTime(), pt))
+      );
     } catch {
       // Mantém o histórico atual em caso de falha transitória
     }
@@ -111,7 +140,6 @@ export function useAquariumControl() {
 
   const connectMqtt = useCallback(async () => {
     disconnectMqtt();
-    setStatus("connecting");
 
     try {
       const res = await fetch("/api/mqtt/session", { cache: "no-store" });
@@ -133,8 +161,9 @@ export function useAquariumControl() {
       }
 
       setNeedsAuth(false);
-      await loadHistoryFromSupabase("24h");
+      setStatus("connecting");
       const creds = (await res.json()) as MqttSessionCreds;
+      void loadHistoryFromSupabase(rangeRef.current);
 
       const client = mqtt.connect(creds.url, {
         username: creds.username || undefined,
@@ -146,57 +175,51 @@ export function useAquariumControl() {
 
       client.on("connect", () => {
         setStatus("online");
-        client.subscribe("aquario/status");
-        client.subscribe("aquario/config");
+        client.subscribe([TOPIC_STATUS, TOPIC_CONFIG, TOPIC_ONLINE]);
       });
 
       client.on("reconnect", () => setStatus("connecting"));
       client.on("offline", () => setStatus("connecting"));
       client.on("error", () => setStatus("connecting"));
 
-      client.on("message", (topic, message) => {
+      client.on("message", (topic, message, packet) => {
+        const raw = message.toString();
+
+        if (topic === TOPIC_ONLINE) {
+          setDeviceOnline(raw.trim() === "1");
+          return;
+        }
+
+        let parsed: unknown;
         try {
-          const parsed = JSON.parse(message.toString());
-
-          if (topic === "aquario/status" && parsed && typeof parsed === "object") {
-            setTelemetry((prev) => {
-              const next: AquariumTelemetry = { ...prev, ...parsed };
-              const now = new Date();
-              const minuteOfDay = now.getHours() * 60 + now.getMinutes();
-
-              setHistory((prevHist) => [
-                ...prevHist.slice(-95),
-                {
-                  minuteOfDay,
-                  temp: Number(next.temp),
-                  aquecedor: Boolean(next.aquecedor),
-                  chiller: Boolean(next.chiller),
-                  co2: Boolean(next.co2),
-                  luzBrilho: Number(next.brilho ?? 0),
-                },
-              ]);
-
-              return next;
-            });
-          } else if (
-            topic === "aquario/config" &&
-            parsed &&
-            typeof parsed === "object" &&
-            !initialConfigLoaded.current
-          ) {
-            setConfig((prev) => ({
-              ...DEFAULT_CONFIG,
-              ...prev,
-              ...parsed,
-              autoLuz: Boolean(parsed.autoLuz ?? prev.autoLuz ?? DEFAULT_CONFIG.autoLuz),
-              nuvensAuto: Boolean(
-                parsed.nuvensAuto ?? prev.nuvensAuto ?? DEFAULT_CONFIG.nuvensAuto
-              ),
-            }));
-            initialConfigLoaded.current = true;
-          }
+          parsed = JSON.parse(raw);
         } catch {
-          // Ignora payload malformado
+          return; // Ignora payload malformado
+        }
+        if (!parsed || typeof parsed !== "object") return;
+
+        if (topic === TOPIC_STATUS) {
+          const update = parsed as Partial<AquariumTelemetry>;
+          setTelemetry((prev) => ({ ...prev, ...update }));
+
+          // Mensagem retida = último estado conhecido, não uma leitura nova "de agora"
+          if (packet.retain || !LIVE_APPEND_RANGES.has(rangeRef.current)) return;
+
+          const now = Date.now();
+          const cutoff = now - RANGE_MS[rangeRef.current];
+          const point = toHistoryPoint(now, {
+            temp: Number(update.temp),
+            aquecedor: Boolean(update.aquecedor),
+            chiller: Boolean(update.chiller),
+            co2: Boolean(update.co2),
+            brilho: update.brilho,
+          });
+          if (!Number.isFinite(point.temp)) return;
+
+          setHistory((prev) => [...prev.filter((p) => p.ts >= cutoff), point]);
+        } else if (topic === TOPIC_CONFIG) {
+          const incoming = parsed as Partial<PhotoperiodConfig>;
+          setConfig({ ...DEFAULT_CONFIG, ...incoming });
         }
       });
     } catch {
@@ -205,8 +228,12 @@ export function useAquariumControl() {
   }, [disconnectMqtt, loadHistoryFromSupabase]);
 
   useEffect(() => {
-    connectMqtt();
-    return () => disconnectMqtt();
+    // Agendado: no StrictMode o mount duplicado cancela o timer em vez de abrir 2 conexões
+    const id = setTimeout(connectMqtt, 0);
+    return () => {
+      clearTimeout(id);
+      disconnectMqtt();
+    };
   }, [connectMqtt, disconnectMqtt]);
 
   const loginWithPassword = useCallback(
@@ -243,8 +270,15 @@ export function useAquariumControl() {
       setTelemetry((prev) => {
         if (cmd === "toggle_filtro") return { ...prev, filtro: !prev.filtro };
         if (cmd === "toggle_co2") return { ...prev, co2: !prev.co2 };
-        if (cmd === "toggle_aquecedor") return { ...prev, aquecedor: !prev.aquecedor };
-        if (cmd === "toggle_chiller") return { ...prev, chiller: !prev.chiller };
+        // Aquecedor e chiller são mutuamente exclusivos no firmware
+        if (cmd === "toggle_aquecedor") {
+          const aquecedor = !prev.aquecedor;
+          return { ...prev, aquecedor, chiller: aquecedor ? false : prev.chiller };
+        }
+        if (cmd === "toggle_chiller") {
+          const chiller = !prev.chiller;
+          return { ...prev, chiller, aquecedor: chiller ? false : prev.aquecedor };
+        }
         if (cmd === "toggle_luz")
           return {
             ...prev,
@@ -294,30 +328,31 @@ export function useAquariumControl() {
       });
 
       if (!clientRef.current || !clientRef.current.connected) return;
-      clientRef.current.publish(
-        "aquario/cmd",
-        JSON.stringify({ cmd, ...extraPayload })
-      );
+      clientRef.current.publish(TOPIC_CMD, JSON.stringify({ cmd, ...extraPayload }));
     },
     []
   );
 
   const saveConfigToEsp = useCallback(async (nextConfig: PhotoperiodConfig) => {
     setConfig(nextConfig);
-    initialConfigLoaded.current = true;
 
     if (!clientRef.current || !clientRef.current.connected) return;
-    clientRef.current.publish("aquario/config", JSON.stringify(nextConfig), {
+    // Retido: o ESP recebe mesmo se estiver offline agora (aplica ao reconectar).
+    clientRef.current.publish(TOPIC_CONFIG, JSON.stringify(nextConfig), {
       retain: true,
+      qos: 1,
     });
+    // Comando: reseta overrides de CO2/aquecedor/chiller no ESP. O firmware
+    // só regrava a flash se a config mudou, então o envio duplo não gasta NVS.
     clientRef.current.publish(
-      "aquario/cmd",
+      TOPIC_CMD,
       JSON.stringify({ cmd: "set_fotoperiodo", ...nextConfig })
     );
   }, []);
 
   return {
     status,
+    deviceOnline,
     needsAuth,
     authError,
     loginWithPassword,
@@ -326,7 +361,6 @@ export function useAquariumControl() {
     config,
     history,
     refreshHistory: loadHistoryFromSupabase,
-    setConfig,
     sendCommand,
     saveConfigToEsp,
   };

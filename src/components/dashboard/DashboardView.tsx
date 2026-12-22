@@ -30,8 +30,10 @@ export function DashboardView({
     { label: "Chiller", active: telemetry.chiller, color: "#22d3ee" },
   ];
 
-  // Estimativa de corrente na fonte 5V 10A (~7.5A máx nos 120 LEDs SK6812)
-  const estimatedAmps = (0.35 + (telemetry.brilho / 100) * 7.2).toFixed(1);
+  // Estimativa de corrente na fonte 5V 10A: 68 LEDs SK6812 (NUM_LEDS no firmware)
+  // a ~60 mA cada no máximo, + ~0,35 A de base (ESP32 e periféricos)
+  const NUM_LEDS = 68;
+  const estimatedAmps = (0.35 + (telemetry.brilho / 100) * NUM_LEDS * 0.06).toFixed(1);
 
   return (
     <div className="space-y-5">

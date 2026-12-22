@@ -1,18 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Pool } from "pg";
+import { getPool } from "@/lib/db";
 import { verifyRequestAuth } from "@/lib/auth";
-
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false },
-});
 
 export async function GET(req: NextRequest) {
   if (!verifyRequestAuth(req)) {
     return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
   }
 
-  if (!process.env.DATABASE_URL) {
+  const pool = getPool();
+  if (!pool) {
     return NextResponse.json(
       { error: "DATABASE_URL não configurada no servidor" },
       { status: 503 }
