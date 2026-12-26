@@ -4,6 +4,7 @@ import { useState } from "react";
 import { PhotoperiodConfig, TelemetryHistoryPoint } from "@/types/aquarium";
 import { minutesToHHMM } from "@/lib/solarMath";
 import type { HistoryRange } from "@/hooks/useAquariumControl";
+import { TimelineHoverLayer } from "./TimelineHoverLayer";
 
 interface TelemetryTimelineChartProps {
   history: TelemetryHistoryPoint[];
@@ -113,6 +114,7 @@ export function TelemetryTimelineChart({
       color: "#e2e8f0",
       isOn: (p: TelemetryHistoryPoint) => p.luzBrilho > 0,
       opacity: (p: TelemetryHistoryPoint) => Math.max(0.25, p.luzBrilho / 100),
+      valueText: (p: TelemetryHistoryPoint) => `${Math.round(p.luzBrilho)}%`,
       y: 148,
     },
     {
@@ -120,6 +122,7 @@ export function TelemetryTimelineChart({
       color: "#34d399",
       isOn: (p: TelemetryHistoryPoint) => p.co2,
       opacity: () => 1,
+      valueText: (p: TelemetryHistoryPoint) => (p.co2 ? "Ligado" : "Desligado"),
       y: 166,
     },
     {
@@ -127,6 +130,7 @@ export function TelemetryTimelineChart({
       color: "#fb923c",
       isOn: (p: TelemetryHistoryPoint) => p.aquecedor,
       opacity: () => 1,
+      valueText: (p: TelemetryHistoryPoint) => (p.aquecedor ? "Ligado" : "Desligado"),
       y: 184,
     },
     {
@@ -134,6 +138,7 @@ export function TelemetryTimelineChart({
       color: "#38bdf8",
       isOn: (p: TelemetryHistoryPoint) => p.chiller,
       opacity: () => 1,
+      valueText: (p: TelemetryHistoryPoint) => (p.chiller ? "Ligado" : "Desligado"),
       y: 202,
     },
   ];
@@ -202,95 +207,107 @@ export function TelemetryTimelineChart({
       </div>
 
       <div className="soft-inset rounded-2xl p-3">
-        <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-56 overflow-visible">
-          {/* Eixo Y de temperatura */}
-          {[maxT, config.tempAlvo, minT].map((val, i) => (
-            <text
-              key={i}
-              x={padL - 6}
-              y={toY(val) + 3}
-              textAnchor="end"
-              fill="#5a606b"
-              fontSize="10"
-              className="font-mono"
-            >
-              {val.toFixed(1)}°
-            </text>
-          ))}
-
-          {/* Linha tracejada do Setpoint */}
-          <line
-            x1={padL}
-            y1={targetY}
-            x2={width - padR}
-            y2={targetY}
-            stroke="#383e4a"
-            strokeWidth="1.2"
-            strokeDasharray="4 4"
-          />
-
-          {/* Linha contínua de temperatura */}
-          <polyline
-            fill="none"
-            stroke="#e6e8ec"
-            strokeWidth="2.4"
-            strokeLinejoin="round"
-            points={tempPoints}
-          />
-
-          {/* Trilhas de acionamento sincronizadas no tempo */}
-          {tracks.map((track) => (
-            <g key={track.label}>
+        <div className="relative h-56">
+          <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-full overflow-visible">
+            {/* Eixo Y de temperatura */}
+            {[maxT, config.tempAlvo, minT].map((val, i) => (
               <text
+                key={i}
                 x={padL - 6}
-                y={track.y + 7}
+                y={toY(val) + 3}
                 textAnchor="end"
                 fill="#5a606b"
-                fontSize="9.5"
+                fontSize="10"
                 className="font-mono"
               >
-                {track.label}
+                {val.toFixed(1)}°
               </text>
-              <rect
-                x={padL}
-                y={track.y}
-                width={chartW}
-                height={8}
-                rx={4}
-                fill="#191c22"
-              />
-              {history.slice(0, -1).map((pt, idx) =>
-                track.isOn(pt) && history[idx + 1].ts - pt.ts <= maxGapMs ? (
-                  <rect
-                    key={idx}
-                    x={toX(idx)}
-                    y={track.y}
-                    width={Math.max(1, toX(idx + 1) - toX(idx) + 0.5)}
-                    height={8}
-                    rx={2}
-                    fill={track.color}
-                    opacity={track.opacity(pt)}
-                  />
-                ) : null
-              )}
-            </g>
-          ))}
+            ))}
 
-          {/* Rótulos horários na base */}
-          {labelIndexes.map((idx) => (
-            <text
-              key={idx}
-              x={toX(idx)}
-              y={height - 4}
-              textAnchor="middle"
-              fill="#5a606b"
-              fontSize="10"
-              className="font-mono"
-            >
-              {formatLabel(idx)}
-            </text>
-          ))}
-        </svg>
+            {/* Linha tracejada do Setpoint */}
+            <line
+              x1={padL}
+              y1={targetY}
+              x2={width - padR}
+              y2={targetY}
+              stroke="#383e4a"
+              strokeWidth="1.2"
+              strokeDasharray="4 4"
+            />
+
+            {/* Linha contínua de temperatura */}
+            <polyline
+              fill="none"
+              stroke="#e6e8ec"
+              strokeWidth="2.4"
+              strokeLinejoin="round"
+              points={tempPoints}
+            />
+
+            {/* Trilhas de acionamento sincronizadas no tempo */}
+            {tracks.map((track) => (
+              <g key={track.label}>
+                <text
+                  x={padL - 6}
+                  y={track.y + 7}
+                  textAnchor="end"
+                  fill="#5a606b"
+                  fontSize="9.5"
+                  className="font-mono"
+                >
+                  {track.label}
+                </text>
+                <rect
+                  x={padL}
+                  y={track.y}
+                  width={chartW}
+                  height={8}
+                  rx={4}
+                  fill="#191c22"
+                />
+                {history.slice(0, -1).map((pt, idx) =>
+                  track.isOn(pt) && history[idx + 1].ts - pt.ts <= maxGapMs ? (
+                    <rect
+                      key={idx}
+                      x={toX(idx)}
+                      y={track.y}
+                      width={Math.max(1, toX(idx + 1) - toX(idx) + 0.5)}
+                      height={8}
+                      rx={2}
+                      fill={track.color}
+                      opacity={track.opacity(pt)}
+                    />
+                  ) : null
+                )}
+              </g>
+            ))}
+
+            {/* Rótulos horários na base */}
+            {labelIndexes.map((idx) => (
+              <text
+                key={idx}
+                x={toX(idx)}
+                y={height - 4}
+                textAnchor="middle"
+                fill="#5a606b"
+                fontSize="10"
+                className="font-mono"
+              >
+                {formatLabel(idx)}
+              </text>
+            ))}
+          </svg>
+          <TimelineHoverLayer
+            history={history}
+            tracks={tracks}
+            width={width}
+            height={height}
+            top={padTop}
+            bottom={212}
+            toX={toX}
+            toY={toY}
+          />
+        </div>
       </div>
     </section>
   );
